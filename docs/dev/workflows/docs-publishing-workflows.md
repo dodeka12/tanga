@@ -9,8 +9,10 @@ for testing.
 ```
 push to main → version-bump (dry-run) → publish-wheels → push-tag → docs-deploy (mike)
                                                                         └── mike deploy vX.Y.Z-rcN
+                                                                        └── prune-docs.py → squash-gh-pages.py
                                                         promote.yml (manual)
                                                                         └── mike deploy vX.Y.Z latest
+                                                                        └── prune-docs.py → squash-gh-pages.py
                                                         docs-preview.yml (manual)
                                                                         └── mike deploy dev-<branch>
 ```
@@ -39,6 +41,11 @@ after the `push-tag` job successfully creates and pushes an RC tag.
    "TanGA Documentation v0.2.3-rc1")
 6. **Set default alias** — `mike set-default --push latest` ensures the root
    URL redirects to the `latest` alias
+7. **Prune old versions** — `tools/prune-docs.py` deletes every version outside
+   the retention policy (see `mkdocs-publishing.md`).
+8. **Collapse history** — `tools/squash-gh-pages.py` rewrites `gh-pages` as a
+   single commit and force-pushes it, so pruned versions do not linger in git
+   history.
 
 ---
 
@@ -57,8 +64,11 @@ the stable version of the docs and moves the `latest` alias.
 4. **Deploy stable docs** — `mike deploy --push --update-aliases "$VERSION" latest`
    where `$VERSION` is the clean tag from the `promote` job (e.g. `v0.2.3`).
    The `--update-aliases` flag moves the `latest` alias from the previous
-   version to this new stable version. The RC version remains available at
-   its original URL.
+   version to this new stable version.
+5. **Prune old versions** — `tools/prune-docs.py` deletes the now-released RC
+   versions and any stable version outside the retention policy.
+6. **Collapse history** — `tools/squash-gh-pages.py` rewrites `gh-pages` as a
+   single commit and force-pushes it.
 
 **Note:** This job depends on both `promote` (tag creation) and
 `publish-stable` (PyPI publish) completing successfully.

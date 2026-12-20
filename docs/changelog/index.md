@@ -1,5 +1,9 @@
 # Changelog
 
+## [Since 2.28.0] — 2026-12-20
+- Docs version retention — prune old `gh-pages` versions and collapse its history to one commit
+→ [Details](2026/12/20_ef0f86e5f.md)
+
 ## [Since 2.27.0 (2.28.0-rc2)] — 2026-11-13
 - Tagging a vertex keeps it selected in `calibrated_labeling_app.py` (re-tag without re-clicking)
 → [Details](2026/11/13_af3d7af5d.md)

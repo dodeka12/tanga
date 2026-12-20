@@ -90,6 +90,9 @@ jobs:
     needs: [push-tag, version-bump]
     if: needs.push-tag.result == 'success'
     runs-on: ubuntu-24.04
+    concurrency:
+      group: gh-pages
+      cancel-in-progress: false
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -125,3 +128,9 @@ jobs:
           uv run mike set-default --push "$TAG"
         env:
           TAG: ${{ needs.version-bump.outputs.tag }}
+
+      - name: Prune old docs versions
+        run: uv run python tools/prune-docs.py
+
+      - name: Collapse gh-pages history
+        run: uv run python tools/squash-gh-pages.py

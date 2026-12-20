@@ -64,6 +64,9 @@ jobs:
     needs: [promote, publish-stable]
     if: success()
     runs-on: ubuntu-24.04
+    concurrency:
+      group: gh-pages
+      cancel-in-progress: false
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -94,6 +97,12 @@ jobs:
       - name: Set latest as default
         run: |
           uv run mike set-default --push latest
+
+      - name: Prune old docs versions
+        run: uv run python tools/prune-docs.py
+
+      - name: Collapse gh-pages history
+        run: uv run python tools/squash-gh-pages.py
 
       - name: Print stable docs URL
         run: |
