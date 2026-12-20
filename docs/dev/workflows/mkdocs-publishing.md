@@ -71,10 +71,32 @@ mike set-default --push latest
 # Delete an old preview version
 mike delete dev-old-feature --push
 
+# Apply the retention policy (dry-run first, then for real)
+uv run python tools/prune-docs.py --dry-run
+uv run python tools/prune-docs.py
+
+# Collapse gh-pages history to a single commit
+uv run python tools/squash-gh-pages.py
+
 # Rebuild an existing version locally (for testing)
 mike serve          # serves the currently-checked-out version via mike
 mike serve -a       # serves all versions
 ```
+
+## Version Retention Policy
+
+To keep the `gh-pages` branch (and the clone) from growing without bound, old
+documentation versions are pruned automatically. The policy keeps:
+
+- the latest stable version of each major line (`0.x`, `1.x`, `2.x`, …);
+- the two most recent stable versions overall;
+- every release candidate newer than the newest stable release (so upcoming
+  releases can be previewed before promotion).
+
+`tools/prune-docs.py` computes this keep-set and removes everything else with
+`mike delete`. `tools/squash-gh-pages.py` then collapses `gh-pages` to a single
+commit so deleted versions do not linger in git history. Both run automatically
+at the end of every docs deploy (see below).
 
 ## CI/CD Automation
 
@@ -82,9 +104,9 @@ Docs are also deployed automatically via GitHub Actions:
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `cd.yml` → `docs-deploy` | Push to `main` | Builds and deploys docs for the RC tag (e.g. `v0.2.3-rc1`) |
-| `promote.yml` → `docs-stable` | Manual (`workflow_dispatch`) | Deploys stable version and moves `latest` alias |
-| `docs-preview.yml` | Manual (`workflow_dispatch`) | Deploys docs from any branch under `dev-<branch>/` |
+| `cd.yml` → `docs-deploy` | Push to `main` | Deploys docs for the RC tag, prunes old versions, squashes `gh-pages` history |
+| `promote.yml` → `docs-stable` | Manual (`workflow_dispatch`) | Deploys stable version, moves `latest` alias, prunes + squashes |
+| `docs-preview.yml` | Manual (`workflow_dispatch`) | Deploys docs from any branch under `dev-<branch>/` (pruned on the next deploy) |
 
 See [Docs Publishing Workflows](docs-publishing-workflows.md) for a detailed
 walkthrough of each workflow and manual branch publishing instructions.
@@ -139,6 +161,8 @@ same MkDocs build pipeline, so any errors caught locally will also fail in CI.
 | `docs/` | User-facing documentation (C++ and Python) |
 | `docs/_hooks/inject_version.py` | Reads `TANGA_VERSION` env var to set the site banner version |
 | `gh-pages` branch | Deployment target managed by mike (`versions.json` + subdirectories) |
+| `tools/prune-docs.py` | Applies the version retention policy via `mike delete` |
+| `tools/squash-gh-pages.py` | Collapses `gh-pages` to a single commit (force-push) |
 | `pyproject.toml` | Dev dependency group includes `mike>=2.0` |
 
 ## Reference
