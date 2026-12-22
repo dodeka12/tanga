@@ -10,7 +10,7 @@ the same entity, label, control, animation, and title/annotation API as
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Iterator, Sequence
+from typing import TYPE_CHECKING, Any, Iterator, Literal, Sequence
 
 if TYPE_CHECKING:
     from ._interaction import (
@@ -191,6 +191,36 @@ class VizSceneHandle(_JupyterDisplayMixin):
         """Show or hide an entity in this scene."""
         self._scene().set_visible(entity_id, visible)
 
+    def set_group_style(
+        self,
+        entity_id: str,
+        group_key: str,
+        *,
+        color: str | None = None,
+        opacity: float | None = None,
+        emissive: str | None = None,
+        visible: bool | None = None,
+    ) -> None:
+        """Override one named group's style in this scene."""
+        self._scene().set_group_style(
+            entity_id,
+            group_key,
+            color=color,
+            opacity=opacity,
+            emissive=emissive,
+            visible=visible,
+        )
+
+    def clear_group_style(self, entity_id: str, group_key: str) -> None:
+        """Clear one group's style override in this scene."""
+        self._scene().clear_group_style(entity_id, group_key)
+
+    def set_group_styles(
+        self, entity_id: str, styles: dict[str, dict[str, Any] | None]
+    ) -> None:
+        """Apply a batch of group overrides in this scene."""
+        self._scene().set_group_styles(entity_id, styles)
+
     def hide(self, entity_id: str) -> None:
         """Hide an entity in this scene."""
         self.set_visible(entity_id, False)
@@ -260,6 +290,50 @@ class VizSceneHandle(_JupyterDisplayMixin):
     def set_title(self, title: str) -> None:
         """Update the viewport title overlay for this scene."""
         self._viz._set_scene_title(self._name, title)
+
+    def fit_to_bounds(
+        self,
+        min_pt: Any,
+        max_pt: Any,
+        *,
+        margin: float = 1.1,
+        projection: Literal["perspective", "orthographic"] = "perspective",
+        fov: float = 50.0,
+        view: Any = None,
+    ) -> None:
+        """Frame this scene's (or one pane's) camera on a bounding box."""
+        self._viz.fit_to_bounds(
+            min_pt,
+            max_pt,
+            margin=margin,
+            projection=projection,
+            fov=fov,
+            view=view,
+            scene_name=self._name,
+        )
+
+    def set_named_view(
+        self,
+        name: str,
+        *,
+        min_pt: Any = (-1.0, -1.0, -1.0),
+        max_pt: Any = (1.0, 1.0, 1.0),
+        margin: float = 1.1,
+        projection: Literal["perspective", "orthographic"] = "perspective",
+        fov: float = 50.0,
+        view: Any = None,
+    ) -> None:
+        """Point this scene's (or one pane's) camera from a named view direction."""
+        self._viz.set_named_view(
+            name,
+            min_pt=min_pt,
+            max_pt=max_pt,
+            margin=margin,
+            projection=projection,
+            fov=fov,
+            view=view,
+            scene_name=self._name,
+        )
 
     def set_camera(self, camera: Any) -> None:
         """Update the camera configuration for this scene at runtime."""

@@ -28,6 +28,7 @@ import { createParabola, updateParabola } from './parabola.js';
 import { createLinePair, updateLinePair } from './line_pair.js';
 import { createPlanePair, updatePlanePair } from './plane_pair.js';
 import { createCurve, updateCurve } from './curve.js';
+import { createMesh, updateMesh } from './mesh.js';
 import { createPointSet, updatePointSet } from './point_set.js';
 import { createSpace } from './space.js';
 import { createPointPair } from './operators/point_pair.js';
@@ -225,6 +226,10 @@ export async function createEntityMesh(ent, opts) {
             mesh = createPointSet(ent);
             break;
 
+        case 'Mesh':
+            mesh = createMesh(ent);
+            break;
+
         default:
             console.warn(`Unknown entity kind: ${ent.kind}`);
             sendLog('warn', `Unknown entity kind: ${ent.kind}`, { source: 'factory.js' });
@@ -292,6 +297,8 @@ export function updateEntityMesh(mesh, ent, prev) {
             return updateCurve(mesh, ent, prev);
         case 'PointSet':
             return updatePointSet(mesh, ent, prev);
+        case 'Mesh':
+            return updateMesh(mesh, ent, prev);
         case 'Cone':
             return updateCone(mesh, ent, prev);
         case 'Frustum':

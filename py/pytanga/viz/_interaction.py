@@ -55,6 +55,7 @@ class InteractionEventType(Enum):
     DRAG_MOVE = "drag_move"
     DRAG_END = "drag_end"
     SCROLL = "scroll"
+    HOVER = "hover"
 
 
 class MouseButton(Enum):
@@ -176,6 +177,16 @@ class InteractionConfig:
         cursor: CSS cursor shown while an interaction (drag/click) is in
             progress on this entity (e.g. ``"grabbing"``).  ``None`` = no
             override during the gesture.
+        pick_radius_px: Screen-space pick radius in pixels.  ``None`` / ``0``
+            keeps the default raycast threshold; a positive value widens the
+            hit threshold by that many pixels (orthographic and perspective),
+            never reordering candidates.
+        pick_through: When ``True`` the entity reports all hits along the ray
+            (``hit_index`` / ``hit_count`` on the click event) so a click can
+            select the face *behind* the front one.
+        pick_through_modifiers: Modifier keys that must be held for a click to
+            step through the hit list instead of resolving to the nearest hit.
+            Empty (the default) steps on every click.
     """
 
     enabled: bool = False
@@ -187,6 +198,9 @@ class InteractionConfig:
     hover_opacity: float | None = None
     hover_cursor: str | None = None
     cursor: str | None = None
+    pick_radius_px: float | None = None
+    pick_through: bool = False
+    pick_through_modifiers: frozenset[ModifierKey] = frozenset()
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize to JSON-ready dict."""
@@ -206,6 +220,14 @@ class InteractionConfig:
             result["hover_cursor"] = self.hover_cursor
         if self.cursor is not None:
             result["cursor"] = self.cursor
+        if self.pick_radius_px is not None:
+            result["pick_radius_px"] = self.pick_radius_px
+        if self.pick_through:
+            result["pick_through"] = True
+        if self.pick_through_modifiers:
+            result["pick_through_modifiers"] = sorted(
+                m.value for m in self.pick_through_modifiers
+            )
         return result
 
 
@@ -618,13 +640,45 @@ class ClickEvent(InteractionEvent):
     :attr:`~InteractionEventType.DBLCLICK`.  ``ray_origin`` / ``ray_direction``
     are the picking ray through the pointer (the same fields ``DragEvent``
     carries), so the backend can resolve the ideal anchor the same way.
+
+    ``group_id`` names the hit sub-shape group (a mesh face group, a keyed
+    curve path or a keyed point marker) and ``triangle_index`` the hit
+    triangle of a mesh (both ``None`` for ungrouped / non-mesh hits).
+    ``world_normal`` is the **world-space** surface normal at the hit point,
+    or ``None`` for non-surface hits (curves, points, background surfaces).
+    ``hit_index`` / ``hit_count`` are set for ``pick_through`` entities: the
+    index of the reported hit in the front-to-back hit list and its length.
     """
 
     mouse_button: MouseButton = MouseButton.LEFT
     modifiers: frozenset[ModifierKey] = frozenset()
     screen_position: tuple[float, float] = (0.0, 0.0)
     world_position: Point = field(default_factory=Point)
-    world_normal: Direction = field(default_factory=Direction)
+    world_normal: Direction | None = None
+    ray_origin: Point = field(default_factory=Point)
+    ray_direction: Direction = field(default_factory=Direction)
+    group_id: str | None = None
+    triangle_index: int | None = None
+    hit_index: int | None = None
+    hit_count: int | None = None
+
+
+@dataclass
+class HoverEvent(InteractionEvent):
+    """Fired when the pointer enters or leaves an interactive object group.
+
+    ``enter`` is ``True`` when the pointer enters a (object, group) pair and
+    ``False`` when it leaves it.  ``group_id`` names the hovered sub-shape
+    group (``None`` for ungrouped objects).  ``world_normal`` is the
+    world-space surface normal or ``None`` for non-surface hits.
+    """
+
+    event_type: InteractionEventType = InteractionEventType.HOVER
+    group_id: str | None = None
+    enter: bool = True
+    screen_position: tuple[float, float] = (0.0, 0.0)
+    world_position: Point = field(default_factory=Point)
+    world_normal: Direction | None = None
     ray_origin: Point = field(default_factory=Point)
     ray_direction: Direction = field(default_factory=Direction)
 
@@ -728,6 +782,15 @@ def _parse_camera(data: dict[str, Any]) -> Camera | None:
     )
 
 
+def _parse_vec3_optional(value: Any, *, what: str) -> tuple[float, float, float] | None:
+    """Parse an optional 3-vector wire value (``None`` / absent → ``None``)."""
+    if value is None:
+        return None
+    if not isinstance(value, (list, tuple)) or len(value) != 3:
+        raise ValueError(f"{what} must be a 3-element list or null, got {value!r}")
+    return (float(value[0]), float(value[1]), float(value[2]))
+
+
 def _parse_event(data: dict[str, Any]) -> InteractionEvent:
     """Parse a JSON dict into the appropriate event dataclass.
 
@@ -747,9 +810,15 @@ def _parse_event(data: dict[str, Any]) -> InteractionEvent:
 
     if event_type in (InteractionEventType.CLICK, InteractionEventType.DBLCLICK):
         wp = data.get("world_position", [0.0, 0.0, 0.0])
-        wn = data.get("world_normal", [0.0, 0.0, 0.0])
+        wn = _parse_vec3_optional(data.get("world_normal"), what="world_normal")
         ro = data.get("ray_origin", [0.0, 0.0, 0.0])
         rd = data.get("ray_direction", [0.0, 0.0, 0.0])
+        group_id = data.get("group_id")
+        if group_id is not None and not isinstance(group_id, str):
+            raise ValueError(f"group_id must be a string or null, got {group_id!r}")
+        triangle_index = data.get("triangle_index")
+        hit_index = data.get("hit_index")
+        hit_count = data.get("hit_count")
         return ClickEvent(
             browser_id=browser_id,
             camera=camera,
@@ -759,7 +828,33 @@ def _parse_event(data: dict[str, Any]) -> InteractionEvent:
             modifiers=modifiers,
             screen_position=tuple(data.get("screen_position", [0.0, 0.0])),
             world_position=Point(float(wp[0]), float(wp[1]), float(wp[2])),
-            world_normal=Direction(float(wn[0]), float(wn[1]), float(wn[2])),
+            world_normal=None if wn is None else Direction(*wn),
+            ray_origin=Point(float(ro[0]), float(ro[1]), float(ro[2])),
+            ray_direction=Direction(float(rd[0]), float(rd[1]), float(rd[2])),
+            group_id=group_id,
+            triangle_index=int(triangle_index) if triangle_index is not None else None,
+            hit_index=int(hit_index) if hit_index is not None else None,
+            hit_count=int(hit_count) if hit_count is not None else None,
+        )
+
+    if event_type == InteractionEventType.HOVER:
+        wp = data.get("world_position", [0.0, 0.0, 0.0])
+        wn = _parse_vec3_optional(data.get("world_normal"), what="world_normal")
+        ro = data.get("ray_origin", [0.0, 0.0, 0.0])
+        rd = data.get("ray_direction", [0.0, 0.0, 0.0])
+        group_id = data.get("group_id")
+        if group_id is not None and not isinstance(group_id, str):
+            raise ValueError(f"group_id must be a string or null, got {group_id!r}")
+        return HoverEvent(
+            browser_id=browser_id,
+            camera=camera,
+            object_id=data.get("object_id", ""),
+            event_type=event_type,
+            group_id=group_id,
+            enter=bool(data.get("enter", True)),
+            screen_position=tuple(data.get("screen_position", [0.0, 0.0])),
+            world_position=Point(float(wp[0]), float(wp[1]), float(wp[2])),
+            world_normal=None if wn is None else Direction(*wn),
             ray_origin=Point(float(ro[0]), float(ro[1]), float(ro[2])),
             ray_direction=Direction(float(rd[0]), float(rd[1]), float(rd[2])),
         )

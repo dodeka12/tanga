@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generator_sha256": "0a0a77c2f39665f27e73257b6400e61f2276d47e8545effc772da1c502e8347c",
+  "generator_sha256": "5321a42a9dc3e4ac6661d2275bae8451f7bce05ece2ec6bc58b7d9066c55d5e7",
   "files": [
     {
       "path": "py/pytanga/viz/templates/renderers/style-diff.js",
@@ -12,7 +12,7 @@
     },
     {
       "path": "py/pytanga/viz/templates/renderers/utils.js",
-      "sha256": "7455c14601320ad92be90b25990203b21c917029a1da59bb8867bc675b68ae63"
+      "sha256": "3b054ed263b564251661ee3299fbeff3f5bf14e958269d46971e3c0f7ff4a358"
     },
     {
       "path": "py/pytanga/viz/templates/renderers/point.js",
@@ -112,11 +112,27 @@
     },
     {
       "path": "py/pytanga/viz/templates/renderers/curve.js",
-      "sha256": "7f57ba3ccd17ecef4dba306ce9ed47fcaee0dfc68a8a4eaca61e880e8b32dc64"
+      "sha256": "11da5e90b70a7b5f937e8edc91f4bb4e33e4961c6b9f36e44ec18d5208449978"
     },
     {
       "path": "py/pytanga/viz/templates/renderers/point_set.js",
-      "sha256": "2e54678f8119476b39483a61b36c4c1654a6d3d6c6d167f816cf5dbd74066504"
+      "sha256": "be25207d71dc947e8e7addc03c1b8d93fcaf2b78964d9f03a05bc2b257d83ea5"
+    },
+    {
+      "path": "py/pytanga/viz/templates/renderers/transparency.js",
+      "sha256": "bfe6cb3c4a1f60c6026e96a1e6d70f892b96855169ea4036adf8595629d69277"
+    },
+    {
+      "path": "py/pytanga/viz/templates/renderers/group-style.js",
+      "sha256": "f01f27dd592c35be43e826210b6b75ba8c5c72544b00937a3e868b95371e514e"
+    },
+    {
+      "path": "py/pytanga/viz/templates/renderers/mesh-geometry.js",
+      "sha256": "1bd218f8b672baeaa46da45a0b4db4b2df03395cb243570ec9a48be4369df232"
+    },
+    {
+      "path": "py/pytanga/viz/templates/renderers/mesh.js",
+      "sha256": "106fcb9523b81b5df8151fd1c2c6b48a44c362f03a14b290b27036ee03de3a3c"
     },
     {
       "path": "py/pytanga/viz/templates/renderers/sphere.js",
@@ -236,7 +252,7 @@
     },
     {
       "path": "py/pytanga/viz/templates/renderers/factory.js",
-      "sha256": "dcfa174c18663223c3b35cf681cbaf41e2c7243cb100a00bb6f5692016b384f6"
+      "sha256": "35969981afcfd849dfebace3eb338144aaead91736e040392d8197e769a133e5"
     },
     {
       "path": "py/pytanga/viz/templates/renderers/sdf/glsl.js",
@@ -268,7 +284,7 @@
     },
     {
       "path": "py/pytanga/viz/templates/camera-fit.js",
-      "sha256": "18b4e1564c48ff56ca9cc2c7c0c6eb5d212274d87cc43a4d5bed0781bf9f93a7"
+      "sha256": "83d5932b8308f4dd2abdc62bab75263bcce35714c030189ebf58838c257858ea"
     },
     {
       "path": "py/pytanga/viz/templates/scene-builder.js",
@@ -281,6 +297,10 @@
     {
       "path": "py/pytanga/viz/templates/image-frames.js",
       "sha256": "cd35793f7be9c93d3693306d952d096e2e9383128678f77c67ddec8ff12897bd"
+    },
+    {
+      "path": "py/pytanga/viz/templates/mesh-frames.js",
+      "sha256": "ba6886151e636dfff270264d3edf19e03de133512bde840adc01ae0b13a15391"
     },
     {
       "path": "py/pytanga/viz/templates/frame-pump.js",
@@ -315,6 +335,6 @@
       "sha256": "e4578cda076ac237d9f23d9d776ef48cdb8c584b1f49c819e86927f92a8258ab"
     }
   ],
-  "fingerprint_sha256": "c6a3a81076fee4f1d1c28dd99dac45cded0ab291b5be496063ac48fab8adea00",
-  "bundle_sha256": "6dbe0bd5cc6e78cb107cfff6ee52ff78ac672ef7bfe2d129d5b6a85c91b4f33e"
+  "fingerprint_sha256": "75d505ece9801515b7797828db8da57d52fc24f40de44922eb730f5503ec448c",
+  "bundle_sha256": "e4a3575cd74eac1a105e0960b9ac3f5772bc768bf9a263917ae6ed91bce7d82d"
 }

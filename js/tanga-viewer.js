@@ -409,9 +409,10 @@ function applyOpacityUpdate(mesh, ent) {
                 const target = opacity;
                 if (target !== undefined) {
                     const alphaTex = !!(material.userData && material.userData._alphaTexture);
+                    const flags = opacityFlags(target, { alphaTexture: alphaTex });
                     material.uniforms.uOpacity.value = target;
-                    material.transparent = target < 1.0 || alphaTex;
-                    material.depthWrite = target >= 0.99 && !alphaTex;
+                    material.transparent = flags.transparent;
+                    material.depthWrite = flags.depthWrite;
                     material.needsUpdate = true;
                 }
                 return;
@@ -424,9 +425,10 @@ function applyOpacityUpdate(mesh, ent) {
                 const target = isFill ? fillOpacity : opacity;
                 if (target !== undefined) {
                     const alphaTex = !!(material.userData && material.userData._alphaTexture);
+                    const flags = opacityFlags(target, { alphaTexture: alphaTex });
                     material.opacity = target;
-                    material.transparent = target < 1.0 || alphaTex;
-                    material.depthWrite = target >= 0.99 && !alphaTex;
+                    material.transparent = flags.transparent;
+                    material.depthWrite = flags.depthWrite;
                     material.needsUpdate = true;
                 }
             }
@@ -2180,23 +2182,41 @@ function updatePlanePair(mesh, ent, prev) {
 
 // Curve renderer — draws each path (a list of 3D points) as a fat polyline.
 
+function _applyCurveRendering(group, ent) {
+    applyDepthBiasAndOrder(group, {
+        depthBias: styleParam(ent, 'depth_bias', null),
+        renderOrder: styleParam(ent, 'render_order', null),
+    });
+}
+
 function createCurve(ent) {
     const color = parseColor(ent, '#44ff44');
     const opacity = styleParam(ent, 'opacity', 0.8);
     const thickness = styleParam(ent, 'thickness', 2.0);
     const group = new THREE.Group();
-    for (const path of ent.paths || []) {
+    const keys = groupKeysOf(ent);
+    const paths = ent.paths || [];
+    for (let i = 0; i < paths.length; i++) {
+        const path = paths[i];
         if (!path || path.length < 2) continue;
         const points = path.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
-        group.add(makeFatLine(points, color, opacity, thickness));
+        const line = makeFatLine(points, color, opacity, thickness);
+        // Tag the child with its path key so picking and group styling can
+        // address one path (index == path index, matching groupKeys).
+        if (keys && keys[i] !== undefined) line.userData.groupKey = keys[i];
+        group.add(line);
     }
+    if (keys) group.userData.groupKeys = keys;
     tagEntity(group, ent);
+    _applyCurveRendering(group, ent);
+    if (ent.group_styles) applyEntityGroupStyles(group, ent.group_styles);
     return group;
 }
 
 function updateCurve(mesh, ent, prev) {
-    if (contentChanged(ent, prev, ['paths'])) return false;
+    if (contentChanged(ent, prev, ['paths', 'group_keys'])) return false;
     applyStyleUpdate(mesh, ent);
+    _applyCurveRendering(mesh, ent);
     return true;
 }
 
@@ -2204,22 +2224,716 @@ function updateCurve(mesh, ent, prev) {
 
 function createPointSet(ent) {
     const group = new THREE.Group();
-    for (const p of ent.points || []) {
-        group.add(
-            createPoint({
-                position: p,
-                color: ent.color,
-                style: ent.style,
-            }),
-        );
+    const keys = groupKeysOf(ent);
+    const points = ent.points || [];
+    for (let i = 0; i < points.length; i++) {
+        const point = createPoint({
+            position: points[i],
+            color: ent.color,
+            style: ent.style,
+        });
+        // The point renderer builds the marker at the origin (placement rides on
+        // the node transform); a PointSet places each marker at its own point.
+        point.position.set(points[i][0], points[i][1], points[i][2]);
+        // Tag the marker with its point key (index == point index).
+        if (keys && keys[i] !== undefined) point.userData.groupKey = keys[i];
+        group.add(point);
     }
+    if (keys) group.userData.groupKeys = keys;
     tagEntity(group, ent);
+    if (ent.group_styles) applyEntityGroupStyles(group, ent.group_styles);
     return group;
 }
 
 function updatePointSet(mesh, ent, prev) {
-    if (contentChanged(ent, prev, ['points'])) return false;
+    if (contentChanged(ent, prev, ['points', 'group_keys'])) return false;
     applyStyleUpdate(mesh, ent);
+    return true;
+}
+
+// Tanga Viewer — Pure transparency / polygon-offset helpers (no THREE/DOM).
+//
+// `opacityFlags` is the single opacity → `transparent`/`depthWrite` rule shared
+// by `applyOpacityUpdate` (utils.js), the group-style overlay (group-style.js)
+// and `applyTransparencyStrategy` — so no renderer can drift from the contract
+// ("transparent below full opacity, depth write only at full opacity without an
+// alpha texture").
+//
+// `applyTransparencyStrategy` applies the `MeshStyle.transparent_order` policy
+// plus the sidedness to a material-like object:
+//   - `alpha_hash`    — `alphaHash = true` (three.js order-independent hashed
+//                       transparency) with `transparent = true`;
+//   - `back_to_front` — `transparent = true`, `depthWrite = false` (relies on
+//                       the renderer's back-to-front sorting of transparent
+//                       objects);
+//   - `render_order`  — explicit `renderOrder` (set from `render_order`); keeps
+//                       the ordinary opacity contract;
+//   - `null`          — the ordinary opacity contract (opaque meshes unchanged).
+
+/** FrontSide numeric value (matches `THREE.FrontSide`). */
+const SIDE_FRONT = 0;
+/** DoubleSide numeric value (matches `THREE.DoubleSide`). */
+const SIDE_DOUBLE = 2;
+
+/**
+ * The shared opacity → transparent/depthWrite rule.
+ *
+ * @param {number} opacity
+ * @param {{alphaTexture?: boolean}} [options]
+ * @returns {{transparent: boolean, depthWrite: boolean}}
+ */
+function opacityFlags(opacity, options = {}) {
+    const alphaTex = !!options.alphaTexture;
+    return {
+        transparent: opacity < 1.0 || alphaTex,
+        depthWrite: opacity >= 0.99 && !alphaTex,
+    };
+}
+
+/**
+ * Apply the transparency strategy and sidedness to a material-like object.
+ *
+ * @param {object|null} material
+ * @param {{strategy?: string|null, doubleSided?: boolean, opacity?: number,
+ *          sides?: {front: number, double: number}}} [options]
+ */
+function applyTransparencyStrategy(material, options = {}) {
+    if (!material) return;
+    const strategy = options.strategy ?? null;
+    const doubleSided = !!options.doubleSided;
+    const opacity = typeof options.opacity === 'number' ? options.opacity : 1;
+    const sides = options.sides || { front: SIDE_FRONT, double: SIDE_DOUBLE };
+
+    material.side = doubleSided ? sides.double : sides.front;
+    const alphaTex = !!(material.userData && material.userData._alphaTexture);
+    const flags = opacityFlags(opacity, { alphaTexture: alphaTex });
+    material.transparent = flags.transparent;
+    material.depthWrite = flags.depthWrite;
+    material.alphaHash = strategy === 'alpha_hash';
+    if (strategy === 'alpha_hash' || strategy === 'back_to_front') {
+        material.transparent = true;
+    }
+    if (strategy === 'back_to_front') {
+        material.depthWrite = false;
+    }
+    if (material.needsUpdate !== undefined) material.needsUpdate = true;
+}
+
+/**
+ * Apply (or clear) a polygon offset from the style's `depth_bias` factor.
+ *
+ * @param {object|null} material
+ * @param {number|null|undefined} depthBias
+ */
+function applyDepthBias(material, depthBias) {
+    if (!material) return;
+    if (Array.isArray(material)) {
+        for (const entry of material) applyDepthBias(entry, depthBias);
+        return;
+    }
+    if (depthBias === null || depthBias === undefined) {
+        material.polygonOffset = false;
+        material.polygonOffsetFactor = 0;
+        material.polygonOffsetUnits = 0;
+    } else {
+        material.polygonOffset = true;
+        material.polygonOffsetFactor = depthBias;
+        material.polygonOffsetUnits = depthBias;
+    }
+    if (material.needsUpdate !== undefined) material.needsUpdate = true;
+}
+
+/**
+ * Apply the `depth_bias` and `render_order` style fields to a renderer root.
+ *
+ * A group with children (e.g. the Curve's per-path fat lines) applies the
+ * fields to every child; a leaf object (Mesh) applies them to itself.
+ *
+ * @param {object|null} root
+ * @param {{depthBias?: number|null, renderOrder?: number|null}} [options]
+ */
+function applyDepthBiasAndOrder(root, options = {}) {
+    if (!root) return;
+    const depthBias = options.depthBias ?? null;
+    const renderOrder = options.renderOrder ?? null;
+    const applyTo = (object) => {
+        if (!object) return;
+        if (renderOrder !== null) object.renderOrder = renderOrder;
+        if (object.material) applyDepthBias(object.material, depthBias);
+    };
+    const children = root.children || [];
+    if (children.length > 0) {
+        for (const child of children) applyTo(child);
+    } else {
+        applyTo(root);
+    }
+}
+
+// Tanga Viewer — Pure per-group style override state machine (no THREE/DOM).
+//
+// `applyEntityGroupStyles(root, styles)` applies a `group_style_update` payload
+// to an entity that carries `userData.groupKeys`:
+//   - Mesh: one material per group (geometry group index == group index);
+//     `visible: false` sets the geometry group's count to 0 (hidden and
+//     un-raycastable in three.js) and restores the range on `visible: true`.
+//   - Curve / PointSet: one child per group (tagged `userData.groupKey`);
+//     `visible: false` hides the child.
+// A `null` style clears the group's override and restores the base style.
+
+const GROUP_HEX3_RE = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i;
+const GROUP_HEX6_RE = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i;
+
+/**
+ * Parse a `#rgb` / `#rrggbb` CSS colour into `{r, g, b}` (0..1), or null.
+ *
+ * @param {unknown} value
+ * @returns {{r: number, g: number, b: number}|null}
+ */
+function parseGroupHexColor(value) {
+    if (typeof value !== 'string') return null;
+    const text = value.trim();
+    let m = GROUP_HEX6_RE.exec(text);
+    if (m) {
+        return {
+            r: parseInt(m[1], 16) / 255,
+            g: parseInt(m[2], 16) / 255,
+            b: parseInt(m[3], 16) / 255,
+        };
+    }
+    m = GROUP_HEX3_RE.exec(text);
+    if (m) {
+        return {
+            r: parseInt(m[1], 16) / 15,
+            g: parseInt(m[2], 16) / 15,
+            b: parseInt(m[3], 16) / 15,
+        };
+    }
+    return null;
+}
+
+/**
+ * Write a colour value into a THREE.Color-like target.
+ *
+ * Prefers `target.set(value)` (THREE.Color handles CSS strings and Colors);
+ * falls back to assigning `r`/`g`/`b` for plain-object targets in tests.
+ *
+ * @param {object|null} target
+ * @param {unknown} value
+ */
+function writeColor(target, value) {
+    if (!target) return;
+    if (typeof target.set === 'function') {
+        target.set(value);
+        return;
+    }
+    if (value && typeof value === 'object' && typeof value.r === 'number') {
+        target.r = value.r;
+        target.g = value.g;
+        target.b = value.b;
+        return;
+    }
+    const rgb = parseGroupHexColor(value);
+    if (rgb) {
+        target.r = rgb.r;
+        target.g = rgb.g;
+        target.b = rgb.b;
+    }
+}
+
+/**
+ * Create the override state for one group.
+ *
+ * @param {{key: string, material: object|null, base: object,
+ *          setVisible: (visible: boolean) => void}} spec
+ * @returns {object}
+ */
+function createGroupStyleState({ key, material, base, setVisible }) {
+    return {
+        key,
+        material: material || null,
+        setVisible: typeof setVisible === 'function' ? setVisible : () => {},
+        base: {
+            color: base ? base.color : null,
+            opacity: base && typeof base.opacity === 'number' ? base.opacity : 1,
+            emissive: base ? base.emissive : null,
+            visible: true,
+        },
+        override: null,
+    };
+}
+
+/**
+ * Apply *patch* (merged override or null to clear) to a group style state.
+ *
+ * @param {object} state - State from {@link createGroupStyleState}.
+ * @param {object|null} patch - Override fields or null to clear.
+ */
+function applyGroupStyle(state, patch) {
+    state.override = patch ? { ...patch } : null;
+    const effective = { ...state.base, ...(state.override || {}) };
+    const material = state.material;
+    if (material) {
+        if (effective.color != null && material.color) {
+            writeColor(material.color, effective.color);
+        }
+        if (effective.emissive != null && material.emissive) {
+            writeColor(material.emissive, effective.emissive);
+        }
+        if (typeof material.opacity === 'number') {
+            const opacity = typeof effective.opacity === 'number'
+                ? effective.opacity
+                : state.base.opacity;
+            const alphaTex = !!(material.userData && material.userData._alphaTexture);
+            const flags = opacityFlags(opacity, { alphaTexture: alphaTex });
+            material.opacity = opacity;
+            material.transparent = flags.transparent;
+            material.depthWrite = flags.depthWrite;
+            if (material.needsUpdate !== undefined) material.needsUpdate = true;
+        }
+    }
+    state.setVisible(effective.visible !== false);
+}
+
+/**
+ * Return an entity's per-child group keys in child order, or null when the
+ * entity is ungrouped.  Shared by the Curve / PointSet renderers, which tag the
+ * child at each index with its key and record the same list on the root.
+ *
+ * @param {object} ent
+ * @returns {string[]|null}
+ */
+function groupKeysOf(ent) {
+    if (!ent || !Array.isArray(ent.group_keys)) return null;
+    return ent.group_keys.slice();
+}
+
+/** Merge a patch into the current override (null deletes the entry). */
+function mergeOverride(current, patch) {
+    if (patch === null || patch === undefined) return null;
+    const next = { ...(current || {}) };
+    for (const [key, value] of Object.entries(patch)) {
+        if (value === null || value === undefined) delete next[key];
+        else next[key] = value;
+    }
+    return Object.keys(next).length ? next : null;
+}
+
+/** Read the entity's base style (color/opacity/emissive). */
+function baseStyleOf(root) {
+    const data = (root.userData && root.userData.data) || {};
+    const style = data.style || {};
+    const opacity = typeof style.opacity === 'number'
+        ? style.opacity
+        : (typeof data.opacity === 'number' ? data.opacity : 1);
+    return {
+        color: style.color ?? data.color ?? null,
+        opacity,
+        emissive: style.emissive ?? null,
+    };
+}
+
+/** Resolve the material that renders group *gi* (Mesh) or child *gi*. */
+function groupMaterial(root, key, gi) {
+    if (Array.isArray(root.material)) return root.material[gi] ?? root.material[0] ?? null;
+    if (root.material) return root.material;
+    const children = root.children || [];
+    const child = children.find((c) => c.userData && c.userData.groupKey === key)
+        || children[gi];
+    return child ? child.material : null;
+}
+
+/** Build the show/hide callback for group *gi* of *root*. */
+function groupVisibility(root, key, gi) {
+    const isMesh = !!(root.userData && root.userData.kind === 'Mesh');
+    if (isMesh) {
+        return (visible) => {
+            const groups = root.geometry && root.geometry.groups;
+            const group = groups && groups[gi];
+            if (!group) return;
+            const range = (root.userData.groupRanges || [])[gi];
+            group.count = visible ? (range ? range.count * 3 : group.count) : 0;
+        };
+    }
+    return (visible) => {
+        const children = root.children || [];
+        const child = children.find((c) => c.userData && c.userData.groupKey === key)
+            || children[gi];
+        if (child) child.visible = visible;
+    };
+}
+
+/**
+ * Apply a `group_style_update` payload (`{groupKey: styleObject | null}`) to an
+ * entity root and record the merged overrides on `userData.groupStyles`.
+ *
+ * @param {object} root - Mesh / Curve / PointSet Object3D (or plain fake).
+ * @param {object} styles - Group key → override dict (null clears).
+ */
+function applyEntityGroupStyles(root, styles) {
+    if (!root || !styles) return;
+    const userData = root.userData || (root.userData = {});
+    const keys = userData.groupKeys || [];
+    const overrides = userData.groupStyles || (userData.groupStyles = {});
+    const states = userData.groupStyleStates || (userData.groupStyleStates = {});
+    const base = baseStyleOf(root);
+
+    for (const [key, patch] of Object.entries(styles)) {
+        const gi = keys.indexOf(key);
+        if (gi < 0) continue;
+        const merged = mergeOverride(overrides[key], patch);
+        if (merged === null) delete overrides[key];
+        else overrides[key] = merged;
+        let state = states[key];
+        if (!state) {
+            state = createGroupStyleState({
+                key,
+                material: groupMaterial(root, key, gi),
+                base,
+                setVisible: groupVisibility(root, key, gi),
+            });
+            states[key] = state;
+        }
+        applyGroupStyle(state, merged);
+    }
+}
+
+// Tanga Viewer — Pure mesh-geometry helpers (no THREE / DOM).
+//
+// Shared by the Mesh renderer (`mesh.js`) and the Node unit tests.  Keeps the
+// array layout, the per-group triangle ranges and the in-place-update decision
+// testable without a WebGL / three.js runtime.
+//
+// Wire layout (JSON): `{positions: [[x,y,z]…], indices: [[a,b,c]…],
+// groups: [{key, start, count, visible}], normals: [[x,y,z]…] | null}` where
+// `start`/`count` are in **triangles** (the renderer converts them to
+// index-count units for `BufferGeometry.addGroup`).
+
+/**
+ * Flatten an entity's vertex array into a `Float32Array`.
+ *
+ * @param {number[][]} triples
+ * @returns {Float32Array}
+ */
+function flattenTriples(triples) {
+    const out = new Float32Array((triples || []).length * 3);
+    let i = 0;
+    for (const p of triples || []) {
+        out[i++] = p[0];
+        out[i++] = p[1];
+        out[i++] = p[2];
+    }
+    return out;
+}
+
+/**
+ * Flatten an entity's triangle-index array into a `Uint32Array`.
+ *
+ * @param {number[][]} triples
+ * @returns {Uint32Array}
+ */
+function flattenIndices(triples) {
+    const out = new Uint32Array((triples || []).length * 3);
+    let i = 0;
+    for (const t of triples || []) {
+        out[i++] = t[0];
+        out[i++] = t[1];
+        out[i++] = t[2];
+    }
+    return out;
+}
+
+/**
+ * Normalise a wire group dict to a renderer group descriptor.
+ *
+ * @param {object} g
+ * @returns {{key: string, start: number, count: number, visible: boolean}}
+ */
+function normalizeGroup(g) {
+    return {
+        key: g.key,
+        start: g.start,
+        count: g.count,
+        visible: g.visible !== false,
+    };
+}
+
+/**
+ * Build the typed arrays and group descriptors for a Mesh entity.
+ *
+ * @param {object} ent - The entity JSON dict.
+ * @returns {{positions: Float32Array, indices: Uint32Array,
+ *            normals: Float32Array|null, groups: object[],
+ *            vertexCount: number, triangleCount: number}}
+ */
+function buildMeshArrays(ent) {
+    const positions = flattenTriples(ent.positions);
+    const indices = flattenIndices(ent.indices);
+    const normals = ent.normals ? flattenTriples(ent.normals) : null;
+    const groups = (ent.groups || []).map(normalizeGroup);
+    return {
+        positions,
+        indices,
+        normals,
+        groups,
+        vertexCount: positions.length / 3,
+        triangleCount: indices.length / 3,
+    };
+}
+
+/**
+ * Return the group descriptor that contains triangle `triangleIndex`, or null
+ * when the triangle is outside every group.
+ *
+ * @param {object[]} groupRanges
+ * @param {number} triangleIndex
+ * @returns {object|null}
+ */
+function groupRangeForTriangle(groupRanges, triangleIndex) {
+    if (!Array.isArray(groupRanges) || !Number.isInteger(triangleIndex)) return null;
+    for (const g of groupRanges) {
+        if (triangleIndex >= g.start && triangleIndex < g.start + g.count) return g;
+    }
+    return null;
+}
+
+/**
+ * Return the vertex/triangle/group counts that define a Mesh's buffer layout.
+ *
+ * Reads the JSON arrays when present and the `mesh_meta` binary-frame summary
+ * otherwise, so the in-place-update decision works for both wire paths.
+ *
+ * @param {object} ent
+ * @returns {{vertexCount: number, triangleCount: number,
+ *            groupSignature: string, hasNormals: boolean}}
+ */
+function meshLayout(ent) {
+    const meta = ent && ent.mesh_meta;
+    if (meta) {
+        const groups = meta.groups || [];
+        return {
+            vertexCount: meta.vertex_count || 0,
+            triangleCount: meta.index_count || 0,
+            groupSignature: JSON.stringify(groups.map((g) => [g.key, g.start, g.count])),
+            hasNormals: !!meta.has_normals,
+        };
+    }
+    const groups = (ent && ent.groups) || [];
+    return {
+        vertexCount: ((ent && ent.positions) || []).length,
+        triangleCount: ((ent && ent.indices) || []).length,
+        groupSignature: JSON.stringify(groups.map((g) => [g.key, g.start, g.count])),
+        hasNormals: !!(ent && ent.normals),
+    };
+}
+
+/**
+ * Resolve the typed arrays for a Mesh entity.
+ *
+ * When the entity carries `mesh_meta` the arrays come from the decoded binary
+ * frame (`frame` — see `mesh-frames.js`); if the frame has not arrived the
+ * JSON arrays are used as the fallback, and `null` means neither source is
+ * available.  An entity without `mesh_meta` uses its JSON arrays directly.
+ *
+ * @param {object} ent
+ * @param {object|null} frame - A decoded mesh frame (or null).
+ * @returns {{positions: Float32Array, indices: Uint32Array,
+ *            normals: Float32Array|null, groups: object[],
+ *            vertexCount: number, triangleCount: number}|null}
+ */
+function resolveMeshArrays(ent, frame) {
+    if (ent && ent.mesh_meta) {
+        if (frame) {
+            return {
+                positions: frame.positions,
+                indices: frame.indices,
+                normals: frame.normals || null,
+                groups: (ent.mesh_meta.groups || []).map(normalizeGroup),
+                vertexCount: frame.vertexCount,
+                triangleCount: frame.triangleCount,
+            };
+        }
+        if (Array.isArray(ent.positions) && Array.isArray(ent.indices)) {
+            return buildMeshArrays(ent);
+        }
+        return null;
+    }
+    return buildMeshArrays(ent);
+}
+
+/**
+ * Decide whether `updateMesh` can rewrite the buffers in place.
+ *
+ * In-place updates are possible only when the vertex count, triangle count,
+ * group ranges and normal presence all stayed the same; a mismatch means the
+ * caller must rebuild the mesh.
+ *
+ * @param {object} ent - New entity dict.
+ * @param {object|undefined|null} prev - Previously applied entity dict.
+ * @returns {boolean}
+ */
+function canUpdateMeshInPlace(ent, prev) {
+    if (!prev) return false;
+    const a = meshLayout(ent);
+    const b = meshLayout(prev);
+    return (
+        a.vertexCount === b.vertexCount &&
+        a.triangleCount === b.triangleCount &&
+        a.groupSignature === b.groupSignature &&
+        a.hasNormals === b.hasNormals
+    );
+}
+
+// Mesh renderer — an indexed triangle BufferGeometry whose named triangle
+// groups map onto three.js geometry groups (one material per group).
+//
+// `mesh.userData.groupKeys` / `groupRanges` (triangle units) are the
+// sub-shape addressing the picking/group-style layers rely on.
+
+function _baseStyle(ent) {
+    const color = styleParam(ent, 'color', '#9fb4cc');
+    const opacity = styleParam(ent, 'opacity', 1.0);
+    const doubleSided = !!styleParam(ent, 'double_sided', false);
+    const wireframe = !!styleParam(ent, 'wireframe', false);
+    const shading = styleParam(ent, 'shading', 'smooth');
+    return { color, opacity, doubleSided, wireframe, shading };
+}
+
+function _makeGroupMaterial(base) {
+    const material = makeMaterial(base.color, base.opacity, base.doubleSided);
+    material.wireframe = base.wireframe;
+    material.flatShading = base.shading === 'flat';
+    return material;
+}
+
+function _makeGroupMaterials(count, ent) {
+    const base = _baseStyle(ent);
+    const materials = [];
+    for (let i = 0; i < count; i++) materials.push(_makeGroupMaterial(base));
+    return materials;
+}
+
+function _materialsOf(mesh) {
+    return Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+}
+
+// Resolve the entity's arrays from its binary frame (when `mesh_meta` is
+// present) or the JSON array fallback.
+function _arraysFor(ent) {
+    const frameId = ent && ent.mesh_meta ? ent.mesh_meta.frame_id : null;
+    const frame = frameId ? peekMeshFrame(frameId) : null;
+    return resolveMeshArrays(ent, frame);
+}
+
+function _writeGeometry(geometry, arrays) {
+    geometry.setAttribute('position', new THREE.BufferAttribute(arrays.positions, 3));
+    geometry.setIndex(new THREE.BufferAttribute(arrays.indices, 1));
+    if (arrays.normals) {
+        geometry.setAttribute('normal', new THREE.BufferAttribute(arrays.normals, 3));
+    } else {
+        if (geometry.attributes.normal) geometry.deleteAttribute('normal');
+        geometry.computeVertexNormals();
+    }
+    geometry.clearGroups();
+    for (let gi = 0; gi < arrays.groups.length; gi++) {
+        // addGroup takes index counts, the wire groups are in triangles.
+        geometry.addGroup(arrays.groups[gi].start * 3, arrays.groups[gi].count * 3, gi);
+    }
+}
+
+function _applyMaterialStyle(mesh, ent) {
+    const base = _baseStyle(ent);
+    const strategy = styleParam(ent, 'transparent_order', null);
+    const depthBias = styleParam(ent, 'depth_bias', null);
+    const renderOrder = styleParam(ent, 'render_order', null);
+    for (const material of _materialsOf(mesh)) {
+        if (!material) continue;
+        if (material.color) material.color.set(base.color);
+        material.opacity = base.opacity;
+        material.wireframe = base.wireframe;
+        material.flatShading = base.shading === 'flat';
+        applyTransparencyStrategy(material, {
+            strategy,
+            doubleSided: base.doubleSided,
+            opacity: base.opacity,
+            sides: { front: THREE.FrontSide, double: THREE.DoubleSide },
+        });
+        material.needsUpdate = true;
+    }
+    applyDepthBiasAndOrder(mesh, { depthBias, renderOrder });
+}
+
+function createMesh(ent) {
+    const arrays = _arraysFor(ent);
+    const metaGroups = (ent.mesh_meta && ent.mesh_meta.groups) || [];
+    const groups = arrays
+        ? arrays.groups
+        : metaGroups.map((g) => ({
+            key: g.key,
+            start: g.start,
+            count: g.count,
+            visible: g.visible !== false,
+        }));
+    const geometry = new THREE.BufferGeometry();
+    if (arrays) _writeGeometry(geometry, arrays);
+    const materials = _makeGroupMaterials(Math.max(1, groups.length), ent);
+    const mesh = new THREE.Mesh(
+        geometry,
+        materials.length === 1 ? materials[0] : materials,
+    );
+    mesh.userData.groupKeys = groups.map((g) => g.key);
+    mesh.userData.groupRanges = groups.map((g) => ({ ...g }));
+    if (!arrays) {
+        // Neither the binary frame nor the JSON arrays were available yet:
+        // hydrate when the frame lands (a wire-order race).
+        const frameId = ent.mesh_meta && ent.mesh_meta.frame_id;
+        if (frameId) {
+            registerMeshFrameConsumer(frameId, (frame) => {
+                const resolved = resolveMeshArrays(ent, frame);
+                if (resolved) _writeGeometry(geometry, resolved);
+            });
+        }
+    }
+    tagEntity(mesh, ent);
+    mesh.userData.groupStyles = {};
+    mesh.userData.groupStyleStates = {};
+    _applyMaterialStyle(mesh, ent);
+    if (ent.group_styles) applyEntityGroupStyles(mesh, ent.group_styles);
+    return mesh;
+}
+
+function updateMesh(mesh, ent, prev) {
+    if (!canUpdateMeshInPlace(ent, prev)) return false;
+    const arrays = _arraysFor(ent);
+    if (!arrays) return false;
+    const geometry = mesh.geometry;
+
+    geometry.attributes.position.array.set(arrays.positions);
+    geometry.attributes.position.needsUpdate = true;
+    geometry.index.array.set(arrays.indices);
+    geometry.index.needsUpdate = true;
+    if (arrays.normals) {
+        if (geometry.attributes.normal) {
+            geometry.attributes.normal.array.set(arrays.normals);
+            geometry.attributes.normal.needsUpdate = true;
+        } else {
+            geometry.setAttribute('normal', new THREE.BufferAttribute(arrays.normals, 3));
+        }
+    } else {
+        geometry.computeVertexNormals();
+    }
+
+    geometry.clearGroups();
+    for (let gi = 0; gi < arrays.groups.length; gi++) {
+        geometry.addGroup(arrays.groups[gi].start * 3, arrays.groups[gi].count * 3, gi);
+    }
+    mesh.userData.groupKeys = arrays.groups.map((g) => g.key);
+    mesh.userData.groupRanges = arrays.groups.map((g) => ({ ...g }));
+
+    _applyMaterialStyle(mesh, ent);
+    const overrides = mesh.userData.groupStyles;
+    if (overrides && Object.keys(overrides).length) {
+        applyEntityGroupStyles(mesh, { ...overrides });
+    }
     return true;
 }
 
@@ -5466,6 +6180,10 @@ async function createEntityMesh(ent, opts) {
             mesh = createPointSet(ent);
             break;
 
+        case 'Mesh':
+            mesh = createMesh(ent);
+            break;
+
         default:
             console.warn(`Unknown entity kind: ${ent.kind}`);
             sendLog('warn', `Unknown entity kind: ${ent.kind}`, { source: 'factory.js' });
@@ -5533,6 +6251,8 @@ function updateEntityMesh(mesh, ent, prev) {
             return updateCurve(mesh, ent, prev);
         case 'PointSet':
             return updatePointSet(mesh, ent, prev);
+        case 'Mesh':
+            return updateMesh(mesh, ent, prev);
         case 'Cone':
             return updateCone(mesh, ent, prev);
         case 'Frustum':
@@ -6902,6 +7622,37 @@ function _containMinZoom(camera, v2d) {
 }
 
 /**
+ * Compute the frustum of an orthographic **3D** camera from its view height.
+ *
+ * The visible world span is `height` vertically; horizontally it scales with
+ * the viewport aspect so the projection stays undistorted.
+ *
+ * @param {number} height  visible world span (view-vertical); falls back to 10
+ * @param {number} aspect  width / height; non-finite/non-positive falls back to 1
+ * @returns {{left:number, right:number, top:number, bottom:number}}
+ */
+function ortho3dFrustum(height, aspect) {
+    const h = Number(height) > 0 ? Number(height) : 10;
+    const a = Number.isFinite(Number(aspect)) && Number(aspect) > 0 ? Number(aspect) : 1;
+    return {
+        left: -h * a / 2,
+        right: h * a / 2,
+        top: h / 2,
+        bottom: -h / 2,
+    };
+}
+
+/**
+ * Return true when a camera config asks for an orthographic 3D camera.
+ *
+ * @param {object|null|undefined} config
+ * @returns {boolean}
+ */
+function isOrthographic3dConfig(config) {
+    return !!config && config.type === '3d' && config.projection === 'orthographic';
+}
+
+/**
  * World-units-per-CSS-pixel at `worldPos` — the scale factor to apply to a
  * screen-space marker mesh so its geometry (built with `size` in world units
  * standing for the target CSS-pixel size) renders at that many CSS pixels.
@@ -7321,6 +8072,130 @@ function decodeImageFrame(buffer) {
         dtype,
         codec,
         bytes: new Uint8Array(buffer, dataStart, dataLen),
+    };
+}
+
+// Tanga Viewer — pending binary mesh-frame store.
+//
+// Large Meshes arrive as raw binary WebSocket frames (see
+// `py/pytanga/viz/_mesh_wire.py`).  The viewer decodes them into
+// `{ id, vertexCount, triangleCount, positions, indices, groupIndex, normals }`
+// and stores them here until the matching Mesh entity is built; `mesh.js`
+// claims the frame via `peekMeshFrame(ent.mesh_meta.frame_id)` (or the JSON
+// arrays are used as the fallback when no frame arrives).
+
+const _pendingMeshFrames = new Map();
+// frame id → list of one-shot consumers invoked when the frame arrives (the
+// Mesh entity was built before its frame — a wire-order race).
+const _pendingMeshConsumers = new Map();
+
+function storeMeshFrame(frame) {
+    _pendingMeshFrames.set(frame.id, frame);
+    const consumers = _pendingMeshConsumers.get(frame.id);
+    if (consumers) {
+        _pendingMeshConsumers.delete(frame.id);
+        for (const consume of consumers) consume(frame);
+    }
+}
+
+function hasMeshFrame(id) {
+    return _pendingMeshFrames.has(id);
+}
+
+function peekMeshFrame(id) {
+    return _pendingMeshFrames.get(id);
+}
+
+function takeMeshFrame(id) {
+    const frame = _pendingMeshFrames.get(id);
+    if (frame !== undefined) _pendingMeshFrames.delete(id);
+    return frame;
+}
+
+function removeMeshFrame(id) {
+    _pendingMeshFrames.delete(id);
+    _pendingMeshConsumers.delete(id);
+}
+
+// Register a one-shot consumer invoked when the frame with `id` arrives.
+function registerMeshFrameConsumer(id, consume) {
+    if (!_pendingMeshConsumers.has(id)) _pendingMeshConsumers.set(id, []);
+    _pendingMeshConsumers.get(id).push(consume);
+}
+
+const MESH_HEADER_END = 25;
+
+function _copyFloat32(buffer, offset, count) {
+    const out = new Float32Array(count);
+    const dv = new DataView(buffer, offset, count * 4);
+    for (let i = 0; i < count; i++) out[i] = dv.getFloat32(i * 4, true);
+    return out;
+}
+
+function _copyUint32(buffer, offset, count) {
+    const out = new Uint32Array(count);
+    const dv = new DataView(buffer, offset, count * 4);
+    for (let i = 0; i < count; i++) out[i] = dv.getUint32(i * 4, true);
+    return out;
+}
+
+function _copyUint16(buffer, offset, count) {
+    const out = new Uint16Array(count);
+    const dv = new DataView(buffer, offset, count * 2);
+    for (let i = 0; i < count; i++) out[i] = dv.getUint16(i * 2, true);
+    return out;
+}
+
+// Little-endian header after the 4-byte magic `"TGM\0"`:
+//   version u8, type u8, idLen u8, groupDtype u8, hasNormals u8,
+//   vertexCount u32, triangleCount u32, payloadLen u64 — then the id bytes,
+//   then the payload (float32 positions, uint32 indices, per-triangle group
+//   index, optional float32 normals).  The payload is copied element-wise so
+//   an unaligned id length cannot break the typed-array views.
+function decodeMeshFrame(buffer) {
+    const bytes = new Uint8Array(buffer);
+    if (bytes.length < MESH_HEADER_END) throw new Error('mesh frame too short');
+    const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
+    if (magic !== 'TGM\x00') throw new Error('bad mesh frame magic');
+    const dv = new DataView(buffer);
+    const version = dv.getUint8(4);
+    if (version !== 1) throw new Error('unsupported mesh frame version');
+    const type = dv.getUint8(5);
+    if (type !== 1) throw new Error('unexpected mesh frame type');
+    const idLen = dv.getUint8(6);
+    const groupDtype = dv.getUint8(7);
+    if (groupDtype !== 2 && groupDtype !== 4) {
+        throw new Error('unsupported mesh group index dtype');
+    }
+    const hasNormals = dv.getUint8(8) === 1;
+    const vertexCount = dv.getUint32(9, true);
+    const triangleCount = dv.getUint32(13, true);
+    const payloadLen = Number(dv.getBigUint64(17, true));
+    const id = new TextDecoder().decode(new Uint8Array(buffer, MESH_HEADER_END, idLen));
+    const start = MESH_HEADER_END + idLen;
+    if (bytes.length - start !== payloadLen) {
+        throw new Error('mesh frame payload length mismatch');
+    }
+    const posBytes = 12 * vertexCount;
+    const idxBytes = 12 * triangleCount;
+    const grpBytes = groupDtype * triangleCount;
+    const positions = _copyFloat32(buffer, start, 3 * vertexCount);
+    const indices = _copyUint32(buffer, start + posBytes, 3 * triangleCount);
+    const groupIndex = groupDtype === 2
+        ? _copyUint16(buffer, start + posBytes + idxBytes, triangleCount)
+        : _copyUint32(buffer, start + posBytes + idxBytes, triangleCount);
+    const normals = hasNormals
+        ? _copyFloat32(buffer, start + posBytes + idxBytes + grpBytes, 3 * vertexCount)
+        : null;
+    return {
+        id,
+        vertexCount,
+        triangleCount,
+        positions,
+        indices,
+        groupIndex,
+        groupDtype,
+        normals,
     };
 }
 

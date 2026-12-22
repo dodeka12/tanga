@@ -14,7 +14,11 @@ import numpy as np
 
 
 class _Primitive:
-    """Generated vertex data for one mesh primitive."""
+    """Generated vertex data for one mesh primitive.
+
+    ``color`` / ``opacity`` are optional per-primitive material hints; when
+    ``None`` the exporter falls back to the entity's own colour and opacity.
+    """
 
     def __init__(
         self,
@@ -22,11 +26,49 @@ class _Primitive:
         normals: np.ndarray,
         indices: np.ndarray,
         mode: int = 4,  # glTF TRIANGLES
+        color: str | None = None,
+        opacity: float | None = None,
     ) -> None:
         self.positions = positions
         self.normals = normals
         self.indices = indices
         self.mode = mode
+        self.color = color
+        self.opacity = opacity
+
+
+def vertex_normals(positions: np.ndarray, indices: np.ndarray) -> np.ndarray:
+    """Area-weighted smooth vertex normals for a triangle mesh."""
+    pos = np.asarray(positions, dtype=np.float32).reshape(-1, 3)
+    idx = np.asarray(indices, dtype=np.int64).reshape(-1, 3)
+    normals = np.zeros_like(pos)
+    for a, b, c in idx:
+        n = np.cross(pos[b] - pos[a], pos[c] - pos[a])
+        normals[a] += n
+        normals[b] += n
+        normals[c] += n
+    lengths = np.linalg.norm(normals, axis=1, keepdims=True)
+    lengths[lengths == 0] = 1.0
+    return (normals / lengths).astype(np.float32)
+
+
+def mesh_triangles(
+    positions: np.ndarray,
+    indices: np.ndarray,
+    normals: np.ndarray,
+    *,
+    color: str | None = None,
+    opacity: float | None = None,
+) -> _Primitive:
+    """Build a TRIANGLES primitive from explicit arrays (Mesh export)."""
+    return _Primitive(
+        positions=np.asarray(positions, dtype=np.float32).reshape(-1, 3),
+        normals=np.asarray(normals, dtype=np.float32).reshape(-1, 3),
+        indices=np.asarray(indices, dtype=np.uint32).reshape(-1),
+        mode=4,
+        color=color,
+        opacity=opacity,
+    )
 
 
 def sphere(radius: float, segments: int = 16) -> _Primitive:

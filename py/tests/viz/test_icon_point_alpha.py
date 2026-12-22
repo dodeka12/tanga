@@ -47,8 +47,13 @@ def test_icon_point_tags_texture_materials():  # noqa: ANN201
 
 def test_opacity_update_honours_alpha_texture_in_both_branches():  # noqa: ANN201
     src = _source("renderers", "utils.js")
-    assert src.count("target < 1.0 || alphaTex") == 2
-    assert src.count("target >= 0.99 && !alphaTex") == 2
+    # Both `applyOpacityUpdate` branches (uniform `uOpacity` and
+    # `material.opacity`) delegate the blend/depth decision to the shared
+    # `opacityFlags` rule, which itself carries the alpha-texture handling.
+    assert src.count("opacityFlags(target, { alphaTexture: alphaTex })") == 2
+    transparency = _source("renderers", "transparency.js")
+    assert transparency.count("opacity < 1.0 || alphaTex") == 1
+    assert transparency.count("opacity >= 0.99 && !alphaTex") == 1
 
 
 def test_hover_opacity_honours_alpha_texture():  # noqa: ANN201

@@ -104,12 +104,30 @@ ControlEvent                      # shared base: browser_id, key, value
 └── InteractionEvent              # + object_id, event_type, camera
     ├── ClickEvent                # + mouse_button, modifiers, screen_position,
     │                               world_position, world_normal, ray_origin,
+    │                               ray_direction, group_id, triangle_index,
+    │                               hit_index, hit_count
+    ├── HoverEvent                # + group_id, enter, screen_position,
+    │                               world_position, world_normal, ray_origin,
     │                               ray_direction
     ├── DragEvent                 # + screen_position, delta_pixels, world_position,
     │                               world_delta, drag_mode, ray_origin,
     │                               ray_direction, delta_transform
     └── ScrollEvent               # + screen_position, scroll_delta
 ```
+
+`ClickEvent.world_normal` is the **world-space** surface normal at the hit
+(after the object's world transform) and `None` for a non-surface hit (curves,
+points, the interaction surface).  `group_id` names the hit sub-shape group (a
+Mesh face group, a keyed Curve path, a keyed PointSet marker) and
+`triangle_index` the hit triangle of a Mesh; `hit_index`/`hit_count` are only
+present for a `pick_through` entity (see below).  All of them are defaulted, so
+existing handlers keep working.
+
+`HoverEvent` is the `HOVER` (`"hover"`) event: `enter=True` when the pointer
+enters a new `(object_id, group_id)` pair and `enter=False` (carrying the
+previous pair) when it leaves.  It is throttled with the entity's
+`throttle_ms` and dispatched through the same `(object_id, "hover")` registry
+as click (no drag coalescing).
 
 `screen_position` is in **canvas-local** pixels (`clientX - rect.left`,
 `clientY - rect.top` — top-left origin of the renderer canvas) for every
@@ -455,7 +473,9 @@ but inert outside point mode.
 ### Pick precedence
 
 `InteractionController._getInteractiveHits()` collects one candidate per
-interactive entity (the best intersect per entity) and hands them to
+**intersection** of an interactive entity (a Mesh can contribute one candidate
+per face along the ray; phase-2 hidden groups, invisible objects and
+`opacity === 0` entities produce none) and hands them to
 `orderHitCandidates()` (`hit-resolution.js`), which always sorts them in this
 order:
 
@@ -483,6 +503,40 @@ the `0` default: a control point must win over the `ActLine` / `ActPolygon` /
 `PointPath` body it sits on, otherwise dragging a handle grabs the body
 instead.  A host can override the value per entity with
 `viz.set_interaction(id, InteractionConfig(..., hit_priority=…))`.
+
+### Pick radius, sub-shape groups and select-through
+
+- **`pick_radius_px`** (`InteractionConfig`, `None`/`0` = default) widens the
+  raycaster threshold for one entity in **screen-space pixels**: before its
+  raycast the controller sets `raycaster.params.Line` / `Points` / `Line2`
+  thresholds to `pick_radius_px * screenWorldScale(camera, viewportHeight,
+  meshWorldPos, viewDir)` (orthographic and perspective), then resets them.
+  The radius only gates *whether* a candidate exists — `orderHitCandidates`
+  stays the single ordering source of truth.
+- **Sub-shape groups.** `resolveHitGroup(root, intersect)` returns
+  `{groupId, triangleIndex}`: a keyed Curve/PointSet child carries
+  `userData.groupKey`; a Mesh resolves `intersect.faceIndex` against
+  `userData.groupRanges` (triangles outside every group → `groupId: null`).
+  `isHiddenGroupHit` skips a Mesh group whose `geometry.groups[gi].count === 0`
+  (the phase-2 hide) and `isObjectVisible` skips an invisible object or
+  ancestor.  `normalToWorld` / `worldNormalForHit` compute the world-space
+  normal with the inverse-transpose of the object's world matrix (normalized).
+- **Select-through.** `InteractionConfig.pick_through=True` makes a click
+  report the ordered hit list position: `collectHitList(candidates)` orders one
+  object's hits front-to-back, `nextPickThroughIndex(current, count)` starts at
+  0 and cycles 0..count-1.  A click whose modifiers include
+  `pick_through_modifiers` (default empty = every click) steps to the next hit
+  behind the current one; the payload gains `hit_index`/`hit_count` (absent for
+  non-`pick_through` entities, so their payloads are unchanged).  The entity's
+  click trigger must match the stepping modifiers (exact modifier match in
+  `matchTriggers`), so register both a plain and a modifier click trigger.
+- **Group-scoped styling.** `Scene.set_group_style(entity_id, group_key, *,
+  color=…, opacity=…, emissive=…, visible=…)` (plus `clear_group_style` /
+  `set_group_styles` and the `Visualizer` / `VizSceneHandle` / `VizObjectRef`
+  forwarders) pushes `{"type": "group_style_update", …, "styles": {key: {…} |
+  null}}`.  `visible=False` removes the group from picking as well as from the
+  render; see `viz-architecture.md` § "Mesh entity & sub-shape picking
+  (extension recipe)".
 
 ### Texture alpha in style and hover updates
 

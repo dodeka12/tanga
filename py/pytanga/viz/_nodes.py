@@ -290,6 +290,10 @@ class VizSceneObject(VizNode):
         self._props: dict[str, Any] = dict(props) if props else {}
         self._styles_map: StylesMap | None = styles_map
         self.visible_in: set[str] | None = _normalize_visible_in(visible_in)
+        # Per-group style overrides, keyed by the caller-owned group key.
+        self.group_styles: dict[str, dict[str, Any]] = {}
+        # Per-key deltas since the last ``group_style`` patch (None = cleared).
+        self._pending_group_styles: dict[str, dict[str, Any] | None] = {}
         if parent is not None:
             parent.add_child(self)
 
@@ -372,6 +376,10 @@ class VizSceneObject(VizNode):
         }
         if self.visible_in:
             result["visible_in"] = sorted(self.visible_in)
+        if self.group_styles:
+            result["group_styles"] = {
+                key: dict(style) for key, style in self.group_styles.items()
+            }
         result.update(self._serialize_content(styles_map=styles_map, props=props))
         return result
 
@@ -402,6 +410,14 @@ class VizSceneObject(VizNode):
                 "id": self.id,
                 "aspect": "visible",
                 "value": {"visible": self.visible},
+            }
+        if aspect == "group_style":
+            pending = dict(self._pending_group_styles)
+            self._pending_group_styles.clear()
+            return {
+                "id": self.id,
+                "aspect": "group_style",
+                "value": {"styles": pending},
             }
         raise ValueError(f"Unsupported aspect {aspect!r} for scene node {self.kind}")
 
@@ -449,6 +465,51 @@ class VizSceneObject(VizNode):
             self.mark("transform")
         if shape_changed:
             self.mark("content")
+
+    # ── Group style overrides ──────────────────────────────
+
+    def set_group_style(self, key: str, style: dict[str, Any]) -> None:
+        """Merge *style* fields into one group's override (marks ``group_style``).
+
+        ``None`` values in *style* clear the matching overridden field.  The
+        override is recorded per changed key so :meth:`patch` can serve the
+        granular delta while a full re-serialization replays the whole map.
+        """
+        if not key:
+            raise ValueError("group key must be a non-empty string")
+        current = dict(self.group_styles.get(key, {}))
+        for field, value in style.items():
+            if value is None:
+                current.pop(field, None)
+            else:
+                current[field] = value
+        if current:
+            self.group_styles[key] = current
+        else:
+            self.group_styles.pop(key, None)
+        pending = self._pending_group_styles.get(key)
+        merged = dict(pending or {})
+        for field, value in style.items():
+            if value is None:
+                merged.pop(field, None)
+            else:
+                merged[field] = value
+        self._pending_group_styles[key] = merged or None
+        self.mark("group_style")
+
+    def clear_group_style(self, key: str) -> None:
+        """Remove one group's override (marks ``group_style``)."""
+        self.group_styles.pop(key, None)
+        self._pending_group_styles[key] = None
+        self.mark("group_style")
+
+    def set_group_styles(self, styles: dict[str, dict[str, Any] | None]) -> None:
+        """Apply a batch of group overrides (``None`` clears a key)."""
+        for key, style in styles.items():
+            if style is None:
+                self.clear_group_style(key)
+            else:
+                self.set_group_style(key, style)
 
     def set_texture_label(self, texture_label: Any) -> None:
         """Set/merge the resolved style texture label (marks ``style``)."""

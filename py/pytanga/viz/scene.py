@@ -164,6 +164,8 @@ class Scene:
         self._interaction_configs: dict[str, Any] = {}
         self._surface_textures: dict[str, list[SurfaceTexture]] = {}
         self._pending_surface_uniforms: dict[str, dict[str, Any]] = {}
+        # Binary mesh frames queued by the last flush (pushed before the JSON).
+        self._pending_mesh_frames: list[tuple[str, bytes]] = []
 
     # -- Object lifecycle -------------------------------------
 
@@ -575,6 +577,160 @@ class Scene:
             if isinstance(surface, dict) and isinstance(surface.get("shader"), dict):
                 surface["shader"].setdefault("uniforms", {})[name] = value
         self._pending_surface_uniforms.setdefault(object_id, {})[name] = value
+
+    # -- Group-scoped styling ---------------------------------
+
+    def _group_style_node(self, entity_id: str) -> VizSceneObject:
+        """Resolve *entity_id* to a scene-layer node, raising when absent."""
+        node = self._nodes.get(entity_id)
+        if node is None:
+            raise KeyError(f"Object {entity_id!r} not found")
+        if not isinstance(node, VizSceneObject):
+            raise TypeError(f"Object {entity_id!r} is not a scene object")
+        return node
+
+    def _send_group_style(
+        self, entity_id: str, styles: dict[str, dict[str, Any] | None]
+    ) -> None:
+        """Push a granular ``group_style_update`` over the live transport."""
+        transport = getattr(getattr(self, "_host", None), "_transport", None)
+        if transport is None:
+            return
+        transport.send(
+            {
+                "type": "group_style_update",
+                "scene": self.name,
+                "entity_id": entity_id,
+                "styles": styles,
+            }
+        )
+
+    def set_group_style(
+        self,
+        entity_id: str,
+        group_key: str,
+        *,
+        color: str | None = None,
+        opacity: float | None = None,
+        emissive: str | None = None,
+        visible: bool | None = None,
+    ) -> None:
+        """Override one group's style and push a granular message.
+
+        The override is stored on the node first (so a reconnect / export
+        replays it) and then pushed as ``{"type": "group_style_update",
+        "styles": {group_key: {...}}}`` with only the set fields.
+        """
+        node = self._group_style_node(entity_id)
+        style: dict[str, Any] = {}
+        for name, value in (
+            ("color", color),
+            ("opacity", opacity),
+            ("emissive", emissive),
+            ("visible", visible),
+        ):
+            if value is not None:
+                style[name] = value
+        node.set_group_style(group_key, style)
+        self._send_group_style(entity_id, {group_key: style})
+
+    def clear_group_style(self, entity_id: str, group_key: str) -> None:
+        """Clear one group's override and push it (``null`` value)."""
+        node = self._group_style_node(entity_id)
+        node.clear_group_style(group_key)
+        self._send_group_style(entity_id, {group_key: None})
+
+    def set_group_styles(
+        self, entity_id: str, styles: dict[str, dict[str, Any] | None]
+    ) -> None:
+        """Apply a batch of group overrides and push one message."""
+        node = self._group_style_node(entity_id)
+        normalized: dict[str, dict[str, Any] | None] = {}
+        for key, style in styles.items():
+            normalized[key] = (
+                None
+                if style is None
+                else {k: v for k, v in style.items() if v is not None}
+            )
+        node.set_group_styles(normalized)
+        self._send_group_style(entity_id, normalized)
+
+    # -- Binary mesh transport ---------------------------------
+
+    @staticmethod
+    def _mesh_binary_frame(
+        entity_id: str, content: dict[str, Any]
+    ) -> tuple[dict[str, Any], bytes] | None:
+        """Build ``mesh_meta`` + binary frame for one Mesh content dict.
+
+        Returns ``None`` when *content* is not a Mesh or is below the binary
+        threshold (the JSON array fallback stays in place).
+        """
+        if content.get("kind") != "Mesh":
+            return None
+        positions = content.get("positions") or []
+        indices = content.get("indices") or []
+        groups = content.get("groups") or []
+        from ._mesh_wire import (
+            encode_mesh_frame,
+            mesh_group_index,
+            mesh_should_use_binary,
+        )
+
+        if not mesh_should_use_binary(len(positions), len(indices)):
+            return None
+        normals = content.get("normals")
+        group_index = mesh_group_index(groups, len(indices))
+        frame = encode_mesh_frame(
+            entity_id, positions, indices, group_index, normals=normals
+        )
+        meta = {
+            "frame_id": entity_id,
+            "vertex_count": len(positions),
+            "index_count": len(indices),
+            "has_normals": normals is not None,
+            "groups": [
+                {
+                    "key": group["key"],
+                    "start": group["start"],
+                    "count": group["count"],
+                    "visible": bool(group.get("visible", True)),
+                }
+                for group in groups
+            ],
+        }
+        return meta, frame
+
+    def _strip_mesh_arrays(
+        self, entity_id: str, content: dict[str, Any]
+    ) -> bytes | None:
+        """Replace a Mesh content's arrays with ``mesh_meta``; return the frame."""
+        result = self._mesh_binary_frame(entity_id, content)
+        if result is None:
+            return None
+        meta, frame = result
+        content.pop("positions", None)
+        content.pop("indices", None)
+        content.pop("normals", None)
+        content["mesh_meta"] = meta
+        return frame
+
+    def mesh_frames(self) -> list[tuple[str, bytes]]:
+        """Return ``(entity_id, frame)`` for every binary-path Mesh (reconnect)."""
+        frames: list[tuple[str, bytes]] = []
+        for node in self._dfs_preorder():
+            if not isinstance(node, VizSceneObject) or node.kind != "Mesh":
+                continue
+            result = self._mesh_binary_frame(node.id, node.serialize())
+            if result is not None:
+                frames.append((node.id, result[1]))
+        return frames
+
+    def take_pending_mesh_frames(self) -> list[tuple[str, bytes]]:
+        """Return and clear the binary mesh frames queued by the last flush."""
+        frames = list(self._pending_mesh_frames)
+        self._pending_mesh_frames.clear()
+        return frames
 
     @property
     def group_ids(self) -> list[str]:
@@ -1240,14 +1396,34 @@ class Scene:
             )
         self._pending_surface_uniforms.clear()
 
+        # Large Meshes travel as binary frames: queue the frame and replace the
+        # arrays in the JSON patch with ``mesh_meta``.  The caller pushes the
+        # queued frames before the JSON message.
+        for patch in patches:
+            value = patch.get("value")
+            if not isinstance(value, dict):
+                continue
+            if patch.get("aspect") not in ("full", "content"):
+                continue
+            frame = self._strip_mesh_arrays(patch["id"], value)
+            if frame is not None:
+                self._pending_mesh_frames.append((patch["id"], frame))
+
         return patches, removed
 
     def full_state(
         self,
         *,
         styles_map: StylesMap | None = None,
+        binary_meshes: bool = True,
     ) -> list[dict[str, Any]]:
-        """Return all nodes serialized (for initial client sync / export)."""
+        """Return all nodes serialized (for initial client sync / export).
+
+        With ``binary_meshes=True`` (the default, client sync) a large Mesh's
+        arrays are replaced by ``mesh_meta``; the frames are delivered by
+        :meth:`mesh_frames`.  Export paths pass ``binary_meshes=False`` to keep
+        the self-contained JSON arrays.
+        """
         result: list[dict[str, Any]] = []
         for node in self._dfs_preorder():
             if isinstance(node, VizSceneObject):
@@ -1256,6 +1432,8 @@ class Scene:
                 entity_dict = node.serialize()
             if node.layer == "scene":
                 _inject_interaction(entity_dict, node.id, self._interaction_configs)
+            if binary_meshes and node.layer == "scene":
+                self._strip_mesh_arrays(node.id, entity_dict)
             result.append(entity_dict)
         return result
 

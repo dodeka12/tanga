@@ -14,7 +14,7 @@ Canonical frames (three.js defaults): linear primitives along **+Y** (origin at
 the node position), planar primitives in **XY** (normal **+Z**, centred at the
 node position), volumes centred at the node position.
 
-Out-of-scope kinds (``PointPath``/``Curve``/``PointSet``, point/plane pairs,
+Out-of-scope kinds (``PointPath``/``Curve``/``PointSet``/``Mesh``, point/plane pairs,
 operators, axes/grid, SDF/ray/image) return ``(Transform(), {})``.
 """
 

@@ -130,6 +130,33 @@ class VizObjectRef:
     def opacity(self, value: Any) -> None:
         self._node.set_opacity(value)
 
+    def set_group_style(
+        self,
+        group_key: str,
+        *,
+        color: str | None = None,
+        opacity: float | None = None,
+        emissive: str | None = None,
+        visible: bool | None = None,
+    ) -> None:
+        """Override one named group's style on this object."""
+        self._handle.set_group_style(
+            self.id,
+            group_key,
+            color=color,
+            opacity=opacity,
+            emissive=emissive,
+            visible=visible,
+        )
+
+    def clear_group_style(self, group_key: str) -> None:
+        """Clear one group's style override on this object."""
+        self._handle.clear_group_style(self.id, group_key)
+
+    def set_group_styles(self, styles: dict[str, dict[str, Any] | None]) -> None:
+        """Apply a batch of group overrides on this object."""
+        self._handle.set_group_styles(self.id, styles)
+
     def set_visible(self, visible: bool) -> None:
         """Set this object's visibility (marks the ``visible`` aspect)."""
         self._handle.set_visible(self.id, visible)

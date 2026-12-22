@@ -90,16 +90,37 @@ class PlaneConicPair:
 
 @dataclass(frozen=True)
 class Curve:
-    """A sampled space curve (one polyline per connected component)."""
+    """A sampled space curve (one polyline per connected component).
+
+    ``group_keys`` optionally names each path (parallel to ``paths``) so the
+    viewer can address, style and pick sub-shapes (e.g. CAD edges) — ``None``
+    keeps the ungrouped behaviour.
+    """
 
     paths: tuple[tuple[Point, ...], ...]
+    group_keys: tuple[str, ...] | None = None
 
-    def __init__(self, paths: Iterable[Iterable["Point | MV"]]) -> None:
-        object.__setattr__(
-            self,
-            "paths",
-            tuple(tuple(to_point(p) for p in path) for path in paths),
-        )
+    def __init__(
+        self,
+        paths: Iterable[Iterable["Point | MV"]],
+        group_keys: Iterable[str] | None = None,
+    ) -> None:
+        converted = tuple(tuple(to_point(p) for p in path) for path in paths)
+        keys: tuple[str, ...] | None = None
+        if group_keys is not None:
+            keys = tuple(group_keys)
+            if len(keys) != len(converted):
+                raise ValueError(
+                    f"group_keys must match paths: got {len(keys)} keys for "
+                    f"{len(converted)} paths"
+                )
+            for key in keys:
+                if not isinstance(key, str) or not key:
+                    raise ValueError(
+                        f"group_keys entries must be non-empty strings, got {key!r}"
+                    )
+        object.__setattr__(self, "paths", converted)
+        object.__setattr__(self, "group_keys", keys)
 
     def __len__(self) -> int:
         return len(self.paths)

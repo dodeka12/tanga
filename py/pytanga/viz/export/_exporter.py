@@ -123,7 +123,9 @@ class SceneExporter:
 
         from pytanga.viz.export._html import render_snapshot  # noqa: PLC0415
 
-        objects = self._viz._scene.full_state(styles_map=self._viz.styles.kind)
+        objects = self._viz._scene.full_state(
+            styles_map=self._viz.styles.kind, binary_meshes=False
+        )
         html = render_snapshot(objects, self._viz._config.to_dict())
         path.write_text(html, encoding="utf-8")
 
@@ -159,7 +161,9 @@ class SceneExporter:
 
         from pytanga.viz.export._gltf import build_glb  # noqa: PLC0415
 
-        all_objects = self._viz._scene.full_state(styles_map=self._viz.styles.kind)
+        all_objects = self._viz._scene.full_state(
+            styles_map=self._viz.styles.kind, binary_meshes=False
+        )
         entities = [o for o in all_objects if o.get("layer") != "overlay"]
         glb_data = build_glb(entities, self._viz._config)
         path.write_bytes(glb_data)
@@ -181,7 +185,9 @@ class SceneExporter:
         else:
             resolved = self._default_figure_style
 
-        objects = self._viz._scene.full_state(styles_map=self._viz.styles.kind)
+        objects = self._viz._scene.full_state(
+            styles_map=self._viz.styles.kind, binary_meshes=False
+        )
         fig_config = self.figure_config
 
         return render_figure(
@@ -247,7 +253,9 @@ class SceneExporter:
 
         from pytanga.viz.export._html import render_snapshot  # noqa: PLC0415
 
-        objects = self._viz._scene.full_state(styles_map=self._viz.styles.kind)
+        objects = self._viz._scene.full_state(
+            styles_map=self._viz.styles.kind, binary_meshes=False
+        )
         html = render_snapshot(objects, self._viz._config.to_dict())
 
         with _tempfile.NamedTemporaryFile(

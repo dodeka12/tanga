@@ -16,7 +16,7 @@ The docs are organized by decision-making surface instead of by header name.
 2. [architecture/type-system-and-storage.md](architecture/type-system-and-storage.md)
 3. [architecture/geometry-module-layering.md](architecture/geometry-module-layering.md) — the geometry/quadric import DAG
 4. [architecture/quadric-module.md](architecture/quadric-module.md) — the quadric submodule's modules, data flow, and intersection path
-5. [architecture/viz-architecture.md](architecture/viz-architecture.md) — the Python visualization scene/layout/overlay ownership model + extension recipes
+5. [architecture/viz-architecture.md](architecture/viz-architecture.md) — the Python visualization scene/layout/overlay ownership model + extension recipes (including the CAD `Mesh` / sub-shape picking recipe and its runnable `py/examples/viz/cad/` demos)
 6. [architecture/viz-controls-and-interactions.md](architecture/viz-controls-and-interactions.md) — the Python visualization frontend/backend event model
 7. [architecture/viz-theme-system.md](architecture/viz-theme-system.md) — the CSS theme system (registry, layers, runtime switching, export packing)
 8. [architecture/typing-and-annotations.md](architecture/typing-and-annotations.md) — the typing policy: annotate everything, avoid `Any`, and the `ty` + ruff `ANN` gates

@@ -102,6 +102,8 @@ uv run python py/examples/<path>.py
 
 - **batched** — [Product tensor basics — compute the geometric product *via* tensor contraction](ga/tensor/basics_02.md)
 
+- **binary frame** — [High-resolution Mesh over the binary frame path](viz/cad/cad_binary_stream.md)
+
 - **bind** — [Bind a variable to a sub-expression (composition)](ga/expression/bind_subexpression.md), [Re-key variables so independent expressions merge](ga/expression/rename_unify_variables.md)
 
 - **binding** — [How pytanga builds C++ backends on the fly](binding_demo.md)
@@ -122,11 +124,15 @@ uv run python py/examples/<path>.py
 
 - **cache** — [How pytanga builds C++ backends on the fly](binding_demo.md)
 
+- **cad** — [High-resolution Mesh over the binary frame path](viz/cad/cad_binary_stream.md), [Export a group-styled Mesh to HTML and glTF](viz/cad/cad_export.md), [One unit-cube Mesh with six named face groups](viz/cad/cad_mesh_box.md), [Orthographic 3D pane, named views and fit-to-bounds](viz/cad/cad_ortho_views.md), [Face, edge and vertex picking precedence on a box](viz/cad/cad_subshape_select.md)
+
+- **CAD** — [One unit-cube Mesh with six named face groups](viz/cad/cad_mesh_box.md)
+
 - **CalibratedPlaneMapper** — [label a calibrated image in 3D](apps/calibrated_labeling_app.md)
 
 - **calibration** — [label a calibrated image in 3D](apps/calibrated_labeling_app.md), [repro a calibrated 2d pane falling back to a free 3D orbit view](viz/camera/calibrated_orbit_fallback_repro.md), [a real calibrated image (BOP T-LESS) + 3D overview](viz/camera/pinhole_calibrated.md), [a custom GLSL shader on a calibrated image](viz/camera/pinhole_calibrated_custom_shader.md), [a live-updated camera view + pane swap](viz/camera/pinhole_calibrated_streaming.md), [a calibrated camera as a free orbit/pan/zoom view](viz/camera/pinhole_camera.md), [calibrated camera view (image) + default 3D overview](viz/camera/pinhole_overlay.md)
 
-- **camera** — [label a calibrated image in 3D](apps/calibrated_labeling_app.md), [2D orthographic view via View2DConfig](viz/camera/2d_view.md), [3D projective camera via View3dConfig](viz/camera/3d_plane.md), [2D camera, axes, and grid basics](viz/camera/axes_grid_2d.md), [fixed screen-space axes + grid overlay in 2D](viz/camera/axes_overlay_2d.md), [repro a calibrated 2d pane falling back to a free 3D orbit view](viz/camera/calibrated_orbit_fallback_repro.md), [Stream a programmatic camera feed at 30 Hz over MJPEG](viz/camera/camera_stream.md), [2D fit-camera keeps the axes/grid undistorted](viz/camera/fit_2d.md), [Auto-fit, explicit, and partial camera modes](viz/camera/modes.md), [a real calibrated image (BOP T-LESS) + 3D overview](viz/camera/pinhole_calibrated.md), [a custom GLSL shader on a calibrated image](viz/camera/pinhole_calibrated_custom_shader.md), [a live-updated camera view + pane swap](viz/camera/pinhole_calibrated_streaming.md), [a calibrated camera as a free orbit/pan/zoom view](viz/camera/pinhole_camera.md), [calibrated camera view (image) + default 3D overview](viz/camera/pinhole_overlay.md), [Toggle one scene between a 2D and 3D view with a checkbox](viz/camera/switch_2d_3d.md), [2D animated HTML export with a moving camera](viz/export/animated_camera_2d.md), [3D animated HTML export with a moving camera](viz/export/animated_camera_3d.md)
+- **camera** — [label a calibrated image in 3D](apps/calibrated_labeling_app.md), [Orthographic 3D pane, named views and fit-to-bounds](viz/cad/cad_ortho_views.md), [2D orthographic view via View2DConfig](viz/camera/2d_view.md), [3D projective camera via View3dConfig](viz/camera/3d_plane.md), [2D camera, axes, and grid basics](viz/camera/axes_grid_2d.md), [fixed screen-space axes + grid overlay in 2D](viz/camera/axes_overlay_2d.md), [repro a calibrated 2d pane falling back to a free 3D orbit view](viz/camera/calibrated_orbit_fallback_repro.md), [Stream a programmatic camera feed at 30 Hz over MJPEG](viz/camera/camera_stream.md), [2D fit-camera keeps the axes/grid undistorted](viz/camera/fit_2d.md), [Auto-fit, explicit, and partial camera modes](viz/camera/modes.md), [a real calibrated image (BOP T-LESS) + 3D overview](viz/camera/pinhole_calibrated.md), [a custom GLSL shader on a calibrated image](viz/camera/pinhole_calibrated_custom_shader.md), [a live-updated camera view + pane swap](viz/camera/pinhole_calibrated_streaming.md), [a calibrated camera as a free orbit/pan/zoom view](viz/camera/pinhole_camera.md), [calibrated camera view (image) + default 3D overview](viz/camera/pinhole_overlay.md), [Toggle one scene between a 2D and 3D view with a checkbox](viz/camera/switch_2d_3d.md), [2D animated HTML export with a moving camera](viz/export/animated_camera_2d.md), [3D animated HTML export with a moving camera](viz/export/animated_camera_3d.md)
 
 - **camera calibration** — [a calibrated depth surface with a grazing-angle filter](viz/image/pinhole_depth.md)
 
@@ -318,7 +324,7 @@ uv run python py/examples/<path>.py
 
 - **explicit** — [Auto-fit, explicit, and partial camera modes](viz/camera/modes.md)
 
-- **export** — [Animated HTML export with JS playback engine](viz/export/animated.md), [2D animated HTML export with a moving camera](viz/export/animated_camera_2d.md), [3D animated HTML export with a moving camera](viz/export/animated_camera_3d.md), [Animated export with transform and content changes](viz/export/animated_circle_transform.md), [Export an animated noise image stream](viz/export/animated_image_stream.md), [Export animated HTML and verify it uses in-place frame updates](viz/export/animated_inplace_update_check.md), [Compare the three HTML delivery modes](viz/export/export_delivery.md), [Presentation figure export with FigureStyle](viz/export/figure.md), [Self-contained HTML and glTF export](viz/export/html_export.md), [Export a programmatic image as HTML with JPEG compression](viz/export/image_export.md), [Programmatic PNG screenshot at custom resolution](viz/export/screenshot.md), [Export](viz/jupyter/export.md)
+- **export** — [Export a group-styled Mesh to HTML and glTF](viz/cad/cad_export.md), [Animated HTML export with JS playback engine](viz/export/animated.md), [2D animated HTML export with a moving camera](viz/export/animated_camera_2d.md), [3D animated HTML export with a moving camera](viz/export/animated_camera_3d.md), [Animated export with transform and content changes](viz/export/animated_circle_transform.md), [Export an animated noise image stream](viz/export/animated_image_stream.md), [Export animated HTML and verify it uses in-place frame updates](viz/export/animated_inplace_update_check.md), [Compare the three HTML delivery modes](viz/export/export_delivery.md), [Presentation figure export with FigureStyle](viz/export/figure.md), [Self-contained HTML and glTF export](viz/export/html_export.md), [Export a programmatic image as HTML with JPEG compression](viz/export/image_export.md), [Programmatic PNG screenshot at custom resolution](viz/export/screenshot.md), [Export](viz/jupyter/export.md)
 
 - **expression** — [Expressions, variables, and DataArray bindings](expression_dataarray.md)
 
@@ -347,6 +353,8 @@ uv run python py/examples/<path>.py
 - **first slice** — [First vertical slice for the SDF viewer](viz/sdf/entities.md)
 
 - **fit camera** — [2D fit-camera keeps the axes/grid undistorted](viz/camera/fit_2d.md)
+
+- **fit to bounds** — [Orthographic 3D pane, named views and fit-to-bounds](viz/cad/cad_ortho_views.md)
 
 - **fit_view2d** — [2D plots across a split view, one stretch mode per pane](viz/plotting/multi_plot.md)
 
@@ -394,7 +402,7 @@ uv run python py/examples/<path>.py
 
 - **GLSL** — [a custom GLSL shader on a calibrated image](viz/camera/pinhole_calibrated_custom_shader.md), [Custom image shader that rotates RGB vectors](viz/image/custom_shader_rgb_rotate.md)
 
-- **glTF** — [Self-contained HTML and glTF export](viz/export/html_export.md), [Export](viz/jupyter/export.md)
+- **glTF** — [Export a group-styled Mesh to HTML and glTF](viz/cad/cad_export.md), [Self-contained HTML and glTF export](viz/export/html_export.md), [Export](viz/jupyter/export.md)
 
 - **gp** — [Named GA product functions over variables](ga/expression/named_products.md)
 
@@ -410,7 +418,11 @@ uv run python py/examples/<path>.py
 
 - **group** — [SDF object groups with per-member CSG + independent animation](viz/sdf/group.md), [Tooltips on controls, groups, and menus, plus a global switch](viz/ui/controls/tooltips.md)
 
+- **group style** — [Export a group-styled Mesh to HTML and glTF](viz/cad/cad_export.md), [One unit-cube Mesh with six named face groups](viz/cad/cad_mesh_box.md)
+
 - **group view** — [Group view chrome: leading icon, icon-only, borderless fold](viz/ui/controls/group_view_icons.md)
+
+- **groups** — [One unit-cube Mesh with six named face groups](viz/cad/cad_mesh_box.md)
 
 - **GroupView** — [Declarative control groups: overlay + 3D-anchored](viz/ui/controls/control_group_overlay.md), [Declarative control groups on a single-scene page](viz/ui/controls/control_group_single.md), [Declarative controls drive a sphere](viz/ui/controls/controls_add_and_view.md)
 
@@ -428,9 +440,13 @@ uv run python py/examples/<path>.py
 
 - **history** — [A live, auto-scrolling two-column log in a split pane](viz/ui/static/log_view.md)
 
+- **hit_priority** — [Face, edge and vertex picking precedence on a box](viz/cad/cad_subshape_select.md)
+
 - **homogeneous** — [Projective 3D geometry: Points, Directions, Lines, Planes](ga/geometry/p3_entities.md), [Least-squares homogeneous line fitting in P2](ga/numerics/solver_line_fitting_p2.md)
 
-- **HTML** — [Animated HTML export with JS playback engine](viz/export/animated.md), [2D animated HTML export with a moving camera](viz/export/animated_camera_2d.md), [3D animated HTML export with a moving camera](viz/export/animated_camera_3d.md), [Animated export with transform and content changes](viz/export/animated_circle_transform.md), [Export animated HTML and verify it uses in-place frame updates](viz/export/animated_inplace_update_check.md), [Compare the three HTML delivery modes](viz/export/export_delivery.md), [Self-contained HTML and glTF export](viz/export/html_export.md), [Export](viz/jupyter/export.md)
+- **hover** — [Face, edge and vertex picking precedence on a box](viz/cad/cad_subshape_select.md)
+
+- **HTML** — [Export a group-styled Mesh to HTML and glTF](viz/cad/cad_export.md), [Animated HTML export with JS playback engine](viz/export/animated.md), [2D animated HTML export with a moving camera](viz/export/animated_camera_2d.md), [3D animated HTML export with a moving camera](viz/export/animated_camera_3d.md), [Animated export with transform and content changes](viz/export/animated_circle_transform.md), [Export animated HTML and verify it uses in-place frame updates](viz/export/animated_inplace_update_check.md), [Compare the three HTML delivery modes](viz/export/export_delivery.md), [Self-contained HTML and glTF export](viz/export/html_export.md), [Export](viz/jupyter/export.md)
 
 - **html** — [Export a programmatic image as HTML with JPEG compression](viz/export/image_export.md)
 
@@ -560,7 +576,9 @@ uv run python py/examples/<path>.py
 
 - **merge** — [Re-key variables so independent expressions merge](ga/expression/rename_unify_variables.md), [Combine multiple SdfGroups (nesting + merging)](viz/sdf/combine_groups.md)
 
-- **mesh** — [One lighting config for mesh, SDF, and depth-surface objects](viz/lighting/scene_lighting.md), [every solid object as a mesh next to its SDF twin](viz/sdf/mesh_vs_sdf_grid.md)
+- **mesh** — [High-resolution Mesh over the binary frame path](viz/cad/cad_binary_stream.md), [Export a group-styled Mesh to HTML and glTF](viz/cad/cad_export.md), [One unit-cube Mesh with six named face groups](viz/cad/cad_mesh_box.md), [One lighting config for mesh, SDF, and depth-surface objects](viz/lighting/scene_lighting.md), [every solid object as a mesh next to its SDF twin](viz/sdf/mesh_vs_sdf_grid.md)
+
+- **Mesh** — [High-resolution Mesh over the binary frame path](viz/cad/cad_binary_stream.md), [One unit-cube Mesh with six named face groups](viz/cad/cad_mesh_box.md), [Face, edge and vertex picking precedence on a box](viz/cad/cad_subshape_select.md)
 
 - **meshes** — [Mix standard meshes with SDF-styled objects](viz/sdf/objects.md)
 
@@ -591,6 +609,8 @@ uv run python py/examples/<path>.py
 - **N3** — [Null / conformal 3D algebra  G(5, 0b10000)](ga/basis/base_n3_demo.md), [BladeMask named bases (auto display basis, composed names, with_basis)](ga/blade_mask/named_basis.md), [Expression.compile() for fast repeated evaluation](ga/expression/compile_fastpath.md), [Project an N3 expression onto the Euclidean basis](ga/expression/project_onto_euclidean_n3.md), [multilinear AffineExpression.get_tensor()](ga/expression/quadratic_get_tensor.md), [get_tensor() (raw MVTensor) + get_array() (named bases)](ga/expression/tensor_named_basis.md), [Full conformal (N3) entities: Spheres, Circles, Point Pairs](ga/geometry/n3_entities.md), [Full conformal (N3) operators: Rotors, Motors, Inversions](ga/geometry/n3_operators.md), [MV input from PGA3 and N3, OPNS vs IPNS](viz/entities/multivector.md)
 
 - **named blades** — [Euclidean 3D geometric algebra  G(3, 0)](ga/basis/base_e3_demo.md), [Three ways to work with named basis blades](ga/basis/basis_usage.md)
+
+- **named view** — [Orthographic 3D pane, named views and fit-to-bounds](viz/cad/cad_ortho_views.md)
 
 - **navigation** — [repro a calibrated 2d pane falling back to a free 3D orbit view](viz/camera/calibrated_orbit_fallback_repro.md), [zoom/pan a large tiled pane background](viz/image/huge_image_background.md)
 
@@ -634,7 +654,7 @@ uv run python py/examples/<path>.py
 
 - **orbit** — [Frame-by-frame animation at ~60 FPS](viz/animation/orbit.md), [repro a calibrated 2d pane falling back to a free 3D orbit view](viz/camera/calibrated_orbit_fallback_repro.md)
 
-- **orthographic** — [2D orthographic view via View2DConfig](viz/camera/2d_view.md), [2D fit-camera keeps the axes/grid undistorted](viz/camera/fit_2d.md)
+- **orthographic** — [Orthographic 3D pane, named views and fit-to-bounds](viz/cad/cad_ortho_views.md), [2D orthographic view via View2DConfig](viz/camera/2d_view.md), [2D fit-camera keeps the axes/grid undistorted](viz/camera/fit_2d.md)
 
 - **outer product** — [lift a 2D conic into a 3D cone through an apex](ga/quadric/cone_from_conic.md), [fit a conic/quadric from points with the GA primitives](ga/quadric/fit_conic_quadric.md)
 
@@ -673,6 +693,8 @@ uv run python py/examples/<path>.py
 - **persistence** — [Table auto-save: JSON load/save + CSV export](viz/ui/controls/table_file.md)
 
 - **PGA3** — [Projective GA  (PGA 3D)](ga/basis/base_pga3_demo.md), [Gunn/Dorst PGA 3D geometry with plane‑based representation](ga/geometry/pga3_entities.md), [MV input from PGA3 and N3, OPNS vs IPNS](viz/entities/multivector.md)
+
+- **picking** — [One unit-cube Mesh with six named face groups](viz/cad/cad_mesh_box.md), [Face, edge and vertex picking precedence on a box](viz/cad/cad_subshape_select.md)
 
 - **PIL** — [Open an image from disk via a File → Open… menu](viz/image/load_image_from_disk.md)
 
@@ -729,6 +751,8 @@ uv run python py/examples/<path>.py
 - **progress bar** — [Open an image from disk via a File → Open… menu](viz/image/load_image_from_disk.md), [Determinate and indeterminate progress bars with a status line](viz/ui/controls/progress_bar.md)
 
 - **project_onto** — [Project an N3 expression onto the Euclidean basis](ga/expression/project_onto_euclidean_n3.md)
+
+- **projection** — [Orthographic 3D pane, named views and fit-to-bounds](viz/cad/cad_ortho_views.md)
 
 - **projective** — [Projective 3D geometric algebra  G(4, 0)](ga/basis/base_p3_demo.md), [Projective 3D geometry: Points, Directions, Lines, Planes](ga/geometry/p3_entities.md)
 
@@ -818,6 +842,8 @@ uv run python py/examples/<path>.py
 
 - **segmentation** — [A 2.5D depth surface from phase-shifted 2D sines](viz/image/depth_surface.md), [Mix multiple image layers (image, depth, segmentation)](viz/image/image_layers.md)
 
+- **select-through** — [Face, edge and vertex picking precedence on a box](viz/cad/cad_subshape_select.md)
+
 - **separator** — [Four toolbars, one per alignment, stacked in a vertical split](viz/ui/controls/toolbar.md)
 
 - **set_default_color** — [Global default styles and per-call overrides](viz/styling/custom_defaults.md)
@@ -858,7 +884,7 @@ uv run python py/examples/<path>.py
 
 - **smoothness** — [Smooth CSG in the standard viewer](viz/sdf/smooth_csg.md)
 
-- **snapshot** — [Self-contained HTML and glTF export](viz/export/html_export.md), [Export](viz/jupyter/export.md)
+- **snapshot** — [Export a group-styled Mesh to HTML and glTF](viz/cad/cad_export.md), [Self-contained HTML and glTF export](viz/export/html_export.md), [Export](viz/jupyter/export.md)
 
 - **solve** — [Solve a single-linear-map AffineExpression](ga/expression/affine_linear_solve.md), [Solve the general multivector equation A X = B with expressions](ga/expression/solve_ax_b.md)
 
@@ -900,6 +926,8 @@ uv run python py/examples/<path>.py
 
 - **sub-menu** — [Menus: per-pane overlay, sub-menus, and sub-sub-menus](viz/ui/menus/menu_demo.md)
 
+- **sub-shape** — [One unit-cube Mesh with six named face groups](viz/cad/cad_mesh_box.md), [Face, edge and vertex picking precedence on a box](viz/cad/cad_subshape_select.md)
+
 - **sub-sub-menu** — [Menus: per-pane overlay, sub-menus, and sub-sub-menus](viz/ui/menus/menu_demo.md)
 
 - **submenu** — [A menu bar with a File → Open… file dialog](viz/ui/menus/file_open_menu.md)
@@ -923,6 +951,8 @@ uv run python py/examples/<path>.py
 - **tagging** — [label a calibrated image in 3D](apps/calibrated_labeling_app.md), [Label images in the labelme JSON format](apps/image_labeling_app.md)
 
 - **tensor** — [Product tensor basics — compute the geometric product *via* tensor contraction](ga/tensor/basics_01.md), [Product tensor basics — compute the geometric product *via* tensor contraction](ga/tensor/basics_02.md), [Recover a rotor from point ↔ projection-ray matches](ga/tensor/rotor-point-on-ray_01.md), [Product tensor basics — compute the geometric product *via* tensor contraction](ga/tensor/rotor_01.md)
+
+- **tessellation** — [High-resolution Mesh over the binary frame path](viz/cad/cad_binary_stream.md)
 
 - **texture labels** — [Demo: Texture labels on planes with different align modes](viz/labels/texture_plane.md), [Demo: Texture labels on spheres using plain text and KaTeX formulas](viz/labels/texture_sphere.md)
 
@@ -992,6 +1022,8 @@ uv run python py/examples/<path>.py
 
 - **update in place** — [Animation](viz/jupyter/animation.md)
 
+- **update_entity** — [High-resolution Mesh over the binary frame path](viz/cad/cad_binary_stream.md)
+
 - **variable** — [Expressions, variables, and DataArray bindings](expression_dataarray.md)
 
 - **Variable** — [Multi-variable linear equations with Variables](ga/expression/equation_demo.md), [Named GA product functions over variables](ga/expression/named_products.md), [Project an N3 expression onto the Euclidean basis](ga/expression/project_onto_euclidean_n3.md), [Re-key variables so independent expressions merge](ga/expression/rename_unify_variables.md), [Apply a fixed rotor to points with a Variable-backed expression](ga/expression/variable_rotor.md), [Rotate a list of points with a variable rotor and variable points](ga/expression/variable_rotor_entity.md)
@@ -1023,6 +1055,8 @@ uv run python py/examples/<path>.py
 - **VizSceneObject** — [Compose a detached scene subtree, then insert it](viz/scenes/compose_detached.md)
 
 - **vp** — [Named GA product functions over variables](ga/expression/named_products.md)
+
+- **websocket** — [High-resolution Mesh over the binary frame path](viz/cad/cad_binary_stream.md)
 
 - **weighted sum** — [Sum an AffineExpression over a batched variable](ga/expression/affine_counting_reduction.md)
 

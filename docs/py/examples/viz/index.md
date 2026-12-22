@@ -4,6 +4,7 @@
 
 - [Animation](animation/index.md)
 - [App](app/index.md)
+- [CAD Mesh & Sub-Shape](cad/index.md)
 - [Camera](camera/index.md)
 - [Entities](entities/index.md)
 - [Export](export/index.md)

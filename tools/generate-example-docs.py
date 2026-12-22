@@ -45,6 +45,7 @@ TOPIC_TITLES = {
     "tensor": "Tensor",
     "animation": "Animation",
     "banners": "Banners",
+    "cad": "CAD Mesh & Sub-Shape",
     "camera": "Camera",
     "controls": "Controls",
     "dialogs": "Dialogs",

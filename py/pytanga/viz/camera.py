@@ -229,18 +229,46 @@ class CameraConfig2d(CameraConfig):
         _validate_stretch(self.stretch)
 
 
+def _derive_ortho_height(
+    position: tuple[float, float, float] | None,
+    target: tuple[float, float, float] | None,
+    fov: float,
+) -> float:
+    """Derive an orthographic view height from the perspective field of view.
+
+    The height that frames the same extent as a perspective camera at the same
+    placement: ``2 * distance * tan(fov / 2)``.  Falls back to ``10.0`` when the
+    placement (position or target) is not given.
+    """
+    if position is not None and target is not None:
+        dx = position[0] - target[0]
+        dy = position[1] - target[1]
+        dz = position[2] - target[2]
+        distance = math.sqrt(dx * dx + dy * dy + dz * dz)
+        if distance > 0.0:
+            return 2.0 * distance * math.tan(math.radians(fov) / 2.0)
+    return 10.0
+
+
 @dataclass(kw_only=True)
 class CameraConfig3d(CameraConfig):
-    """Perspective camera configuration.
+    """3D camera configuration (perspective by default, or orthographic).
 
-    Carries the full explicit placement of a projective 3D camera:
-    ``position`` / ``target`` / ``up`` (shared with :class:`CameraConfig`),
-    plus the vertical ``fov`` and ``near`` / ``far`` clipping distances.
-    Any field left ``None`` is auto-computed by the frontend.
+    Carries the full explicit placement of a 3D camera: ``position`` /
+    ``target`` / ``up`` (shared with :class:`CameraConfig`), plus the vertical
+    ``fov`` and ``near`` / ``far`` clipping distances.  Any field left ``None``
+    is auto-computed by the frontend.
 
     ``min_distance`` / ``max_distance`` bound the orbit dolly (camera distance
     from ``target``, world units).  When ``None`` the frontend derives them from
     the camera's initial distance to the target.
+
+    ``projection`` selects a perspective or an orthographic camera; an
+    orthographic camera needs ``height`` (the visible world span in view-vertical
+    direction).  When ``height`` is ``None`` it is derived from ``fov`` and the
+    camera distance (``2 * distance * tan(fov / 2)``, or ``10.0`` without a
+    placement).  A perspective config keeps the legacy wire shape: the default
+    ``projection`` is omitted from :meth:`to_dict`.
     """
 
     type: Literal["3d"] = "3d"
@@ -249,6 +277,8 @@ class CameraConfig3d(CameraConfig):
     up: tuple[float, float, float] | None = None  # camera up / orbit axis
     min_distance: float | None = None  # orbit min zoom-in distance (world units)
     max_distance: float | None = None  # orbit max zoom-out distance (world units)
+    projection: Literal["perspective", "orthographic"] = "perspective"
+    height: float | None = None  # orthographic visible world span
 
     def __post_init__(self) -> None:
         if (
@@ -260,6 +290,162 @@ class CameraConfig3d(CameraConfig):
                 f"min_distance must be <= max_distance, "
                 f"got {self.min_distance!r} > {self.max_distance!r}"
             )
+        if self.projection not in ("perspective", "orthographic"):
+            raise ValueError(
+                "projection must be 'perspective' or 'orthographic', "
+                f"got {self.projection!r}"
+            )
+        if self.projection == "orthographic":
+            height = self.height
+            if height is None:
+                height = _derive_ortho_height(self.position, self.target, self.fov)
+            if height <= 0:
+                raise ValueError(f"orthographic height must be > 0, got {height!r}")
+            self.height = float(height)
+        elif self.height is not None:
+            raise ValueError("height is only valid for projection='orthographic'")
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize to a JSON-compatible dict (default perspective is implied).
+
+        The ``projection`` field is omitted when it is the legacy default
+        ``"perspective"`` so existing perspective configs serialize unchanged;
+        an orthographic config emits ``projection`` and its ``height``.
+        """
+        result = super().to_dict()
+        if self.projection == "perspective":
+            result.pop("projection", None)
+        return result
+
+
+#: Named standard 3D view directions (from the target toward the camera).
+NAMED_VIEW_DIRECTIONS: dict[str, tuple[float, float, float]] = {
+    "front": (0.0, 0.0, 1.0),
+    "top": (0.0, 1.0, 0.0),
+    "right": (1.0, 0.0, 0.0),
+    "iso": (1.0, 1.0, 1.0),
+}
+
+#: The matching up vectors for the named views.
+NAMED_VIEW_UP: dict[str, tuple[float, float, float]] = {
+    "front": (0.0, 1.0, 0.0),
+    "top": (0.0, 0.0, -1.0),
+    "right": (0.0, 1.0, 0.0),
+    "iso": (0.0, 1.0, 0.0),
+}
+
+
+def _as_vec3(value: Any, name: str) -> tuple[float, float, float]:
+    """Validate a 3-sequence of numbers and return it as a float triple."""
+    if not (isinstance(value, (tuple, list)) and len(value) == 3):
+        raise ValueError(f"{name} must be an (x, y, z) triple, got {value!r}")
+    coords = tuple(float(v) for v in value)
+    if not all(math.isfinite(c) for c in coords):
+        raise ValueError(f"{name} must be finite, got {value!r}")
+    return (coords[0], coords[1], coords[2])
+
+
+def fit_camera_to_bounds(
+    min_pt: Any,
+    max_pt: Any,
+    *,
+    margin: float = 1.1,
+    projection: Literal["perspective", "orthographic"] = "perspective",
+    fov: float = 50.0,
+    direction: Any = None,
+    up: Any = None,
+) -> CameraConfig3d:
+    """Build a 3D camera framing an axis-aligned bounding box.
+
+    The target is the box centre; the camera sits along *direction* (from the
+    target toward the camera, default ``(1, 1, 1)``) at a distance that
+    contains the box's bounding sphere with *margin*.  An orthographic camera
+    additionally gets ``height = 2 * radius * margin``.
+    """
+    lo = _as_vec3(min_pt, "min_pt")
+    hi = _as_vec3(max_pt, "max_pt")
+    if any(a > b for a, b in zip(lo, hi)):
+        raise ValueError(f"min_pt must be <= max_pt, got {lo!r} > {hi!r}")
+    if margin <= 0:
+        raise ValueError(f"margin must be > 0, got {margin!r}")
+
+    center = (
+        (lo[0] + hi[0]) / 2.0,
+        (lo[1] + hi[1]) / 2.0,
+        (lo[2] + hi[2]) / 2.0,
+    )
+    half = (
+        (hi[0] - lo[0]) / 2.0,
+        (hi[1] - lo[1]) / 2.0,
+        (hi[2] - lo[2]) / 2.0,
+    )
+    radius = math.sqrt(half[0] ** 2 + half[1] ** 2 + half[2] ** 2) or 1.0
+
+    if direction is None:
+        raw = (1.0, 1.0, 1.0)
+    else:
+        raw = _as_vec3(direction, "direction")
+    length = math.sqrt(sum(c * c for c in raw))
+    if length <= 0:
+        raise ValueError("direction must not be zero")
+    unit = (raw[0] / length, raw[1] / length, raw[2] / length)
+    up_vec = _as_vec3(up, "up") if up is not None else (0.0, 1.0, 0.0)
+
+    if projection == "orthographic":
+        height = 2.0 * radius * margin
+        distance = max(height * 2.0, radius * 4.0)
+        position = (
+            center[0] + unit[0] * distance,
+            center[1] + unit[1] * distance,
+            center[2] + unit[2] * distance,
+        )
+        return CameraConfig3d(
+            position=position,
+            target=center,
+            up=up_vec,
+            fov=fov,
+            projection="orthographic",
+            height=height,
+        )
+
+    half_fov = math.radians(fov) / 2.0
+    distance = margin * radius / max(math.sin(half_fov), 1e-6)
+    position = (
+        center[0] + unit[0] * distance,
+        center[1] + unit[1] * distance,
+        center[2] + unit[2] * distance,
+    )
+    return CameraConfig3d(
+        position=position,
+        target=center,
+        up=up_vec,
+        fov=fov,
+    )
+
+
+def named_view_camera(
+    name: str,
+    *,
+    min_pt: Any = (-1.0, -1.0, -1.0),
+    max_pt: Any = (1.0, 1.0, 1.0),
+    margin: float = 1.1,
+    projection: Literal["perspective", "orthographic"] = "perspective",
+    fov: float = 50.0,
+) -> CameraConfig3d:
+    """Build a camera for a standard view direction (``front``/``top``/``right``/``iso``)."""
+    if name not in NAMED_VIEW_DIRECTIONS:
+        raise ValueError(
+            f"Unknown named view {name!r}; expected one of {sorted(NAMED_VIEW_DIRECTIONS)}"
+        )
+    return fit_camera_to_bounds(
+        min_pt,
+        max_pt,
+        margin=margin,
+        projection=projection,
+        fov=fov,
+        direction=NAMED_VIEW_DIRECTIONS[name],
+        up=NAMED_VIEW_UP[name],
+    )
 
 
 #: Valid ``PinholeCamera.fit`` values.
