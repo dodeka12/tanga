@@ -14,4 +14,3 @@ Read and follow `dev/workflows/pull-request.md` — it is the authoritative
 procedure (validation gate and its expected skips, backup branch, squash,
 changelog rename, PR body, push).  The changelog itself follows
 `dev/workflows/changelog.md`.
-

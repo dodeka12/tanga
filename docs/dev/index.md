@@ -84,9 +84,14 @@ tanga/
 │   ├── dev/             # architecture notes, type-system docs, workflow guides
 │   └── analysis/        # research notes on NTRU in GA and modulus sizing
 ├── dev/
-│   ├── todos/           # implementation plans
-│   └── notes/           # research and design notes
+│   ├── todos/           # implementation plans (short, multi-phase, iterative)
+│   ├── notes/           # research and design notes
+│   └── workflows/       # contributor + AI procedures (plans, changelog, PRs, examples)
 ├── tools/               # build/packaging scripts, license headers, hooks
+├── ai/                  # canonical AI skills (skills/<name>/SKILL.md), harness-agnostic
+├── .cline/skills/       # Cline skill wrappers (link to ai/skills/)
+├── .github/skills/      # GitHub Copilot skill wrappers (link to ai/skills/)
+├── AGENTS.md            # canonical agent rule set; every harness links here
 ├── precompiled/         # precompiled .so artifacts for platform wheels (build output, git-ignored)
 └── pyproject.toml       # hatchling build config, dependencies
 ```

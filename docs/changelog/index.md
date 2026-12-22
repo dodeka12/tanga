@@ -1,5 +1,9 @@
 # Changelog
 
+## [Since 2.28.1] — 2026-12-22
+- Canonical agent setup: `AGENTS.md` + `ai/skills/` with thin Cline and GitHub Copilot adapters · three plan forms in `dev/todos/` with a cumulative `handoff.md`
+→ [Details](2026/12/22_ef085bb9d.md)
+
 ## [Since 2.28.0] — 2026-12-20
 - Docs version retention — prune old `gh-pages` versions and collapse its history to one commit
 → [Details](2026/12/20_ef0f86e5f.md)

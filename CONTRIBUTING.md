@@ -23,3 +23,14 @@ and block direct commits to `main`.
 3. Open a pull request to `main`
 4. CI runs pytest + C++ tests automatically
 5. Merge after PR is approved and CI passes
+
+## AI-Assisted Development
+
+The agent rule set is [AGENTS.md](AGENTS.md); the AI skills it indexes live in `ai/skills/`
+(canonical, harness-agnostic) and are wrapped for Cline (`.cline/skills/`) and GitHub Copilot
+(`.github/skills/`, `.github/copilot-instructions.md`).
+
+Plans are tracked in `dev/todos/` — see `dev/todos/README.md` for the short, multi-phase, and
+iterative forms and the `handoff.md` protocol. The procedures behind the skills live in
+`dev/workflows/` (`create-plan.md`, `implement-plan.md`, `changelog.md`, `pull-request.md`,
+`example-docs.md`).
