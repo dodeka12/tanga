@@ -22,14 +22,38 @@ class PointSet:
 
     ``kind`` is an optional descriptive tag (``single``, ``pair``,
     ``triplet``, ``quadruplet``, ``n_tuple``) used by the visualizer.
+    ``group_keys`` optionally names each point (parallel to ``points``) so the
+    viewer can address, style and pick sub-shapes (e.g. CAD vertices) —
+    ``None`` keeps the ungrouped behaviour.
     """
 
     points: tuple[Point, ...]
     kind: str | None = None
+    group_keys: tuple[str, ...] | None = None
 
-    def __init__(self, points: Iterable["Point | MV"], kind: str | None = None) -> None:
-        object.__setattr__(self, "points", tuple(to_point(p) for p in points))
+    def __init__(
+        self,
+        points: Iterable["Point | MV"],
+        kind: str | None = None,
+        group_keys: Iterable[str] | None = None,
+    ) -> None:
+        converted = tuple(to_point(p) for p in points)
+        keys: tuple[str, ...] | None = None
+        if group_keys is not None:
+            keys = tuple(group_keys)
+            if len(keys) != len(converted):
+                raise ValueError(
+                    f"group_keys must match points: got {len(keys)} keys for "
+                    f"{len(converted)} points"
+                )
+            for key in keys:
+                if not isinstance(key, str) or not key:
+                    raise ValueError(
+                        f"group_keys entries must be non-empty strings, got {key!r}"
+                    )
+        object.__setattr__(self, "points", converted)
         object.__setattr__(self, "kind", kind)
+        object.__setattr__(self, "group_keys", keys)
 
     def __len__(self) -> int:
         return len(self.points)

@@ -4,7 +4,13 @@
 
 import * as THREE from 'three';
 
-import { finiteAspect, orthoFrustum, applyOrthoFrustum } from './camera-fit.js';
+import {
+    finiteAspect,
+    orthoFrustum,
+    applyOrthoFrustum,
+    ortho3dFrustum,
+    isOrthographic3dConfig,
+} from './camera-fit.js';
 import { pinholeFraming } from './pinhole-framing.js';
 
 /**
@@ -127,6 +133,43 @@ export function switchToCamera(camera, controls, spaceDim, cameraConfig, viewWid
             cc.target ? cc.target[1] : cy,
             cc.target ? cc.target[2] : 0
         );
+        controls.update();
+        return cam;
+    }
+
+    // ── 3D orthographic ──
+    if (isOrthographic3dConfig(cc)) {
+        const height = Number(cc.height) > 0 ? Number(cc.height) : 10;
+        const safeAspect = Number.isFinite(aspect) ? aspect : 1.0;
+
+        let cam = camera;
+        if (!cam.isOrthographicCamera) {
+            cam = _newOrthographic();
+            controls.object = cam;
+        }
+        const f = ortho3dFrustum(height, safeAspect);
+        cam.left = f.left;
+        cam.right = f.right;
+        cam.top = f.top;
+        cam.bottom = f.bottom;
+        cam.zoom = 1;
+        cam.near = cc.near || 0.1;
+        cam.far = cc.far || 1000;
+        // Retained so `handleResize` can rebuild the frustum for a new aspect.
+        cam.userData._ortho3d = { height };
+        if (cc.up) cam.up.set(cc.up[0], cc.up[1], cc.up[2]);
+        if (cc.position) cam.position.set(cc.position[0], cc.position[1], cc.position[2]);
+        if (cc.target) {
+            cam.lookAt(cc.target[0], cc.target[1], cc.target[2]);
+            controls.target.set(cc.target[0], cc.target[1], cc.target[2]);
+        }
+
+        const finiteOr = (v, fallback) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
+        const dist = cam.position.distanceTo(controls.target);
+        controls.minDistance = finiteOr(cc.min_distance, dist * 0.1);
+        controls.maxDistance = finiteOr(cc.max_distance, dist * 20);
+
+        cam.updateProjectionMatrix();
         controls.update();
         return cam;
     }
@@ -321,6 +364,13 @@ export function handleResize(camera, renderer, labelRenderer, spaceDim, width, h
 
     if (spaceDim === 2 && camera.isOrthographicCamera) {
         applyOrthoFrustum(camera, width, height);
+    }
+    if (camera.isOrthographicCamera && camera.userData && camera.userData._ortho3d) {
+        const f = ortho3dFrustum(camera.userData._ortho3d.height, aspect);
+        camera.left = f.left;
+        camera.right = f.right;
+        camera.top = f.top;
+        camera.bottom = f.bottom;
     }
 
     camera.aspect = aspect;

@@ -42,6 +42,7 @@ from .hyperbola import Hyperbola
 from .hyperboloid import Hyperboloid
 from .line import Line
 from .line_pair import LinePair, ParallelLinePair
+from .mesh import Mesh, MeshGroup
 from .plane import Plane
 from .plane_conic import Curve, PlaneConic, PlaneConicPair
 from .plane_pair import PlanePair, ParallelPlanePair
@@ -85,6 +86,7 @@ Entity = (
     | Hyperboloid
     | Paraboloid
     | PointSet
+    | Mesh
 )
 
 __all__ = [
@@ -111,6 +113,8 @@ __all__ = [
     "ImagSphere",
     "Line",
     "LinePair",
+    "Mesh",
+    "MeshGroup",
     "ParallelLinePair",
     "Parabola",
     "Paraboloid",

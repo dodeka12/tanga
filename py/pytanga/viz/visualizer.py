@@ -17,7 +17,7 @@ import sys
 import threading
 import time
 import warnings
-from typing import TYPE_CHECKING, Any, Iterator, Sequence, cast, overload
+from typing import TYPE_CHECKING, Any, Iterator, Literal, Sequence, cast, overload
 
 if TYPE_CHECKING:
     from ._controls import ImageStatusHandler
@@ -979,6 +979,47 @@ class Visualizer(_JupyterDisplayMixin):
         """Queue a surface shader's uniform change; applied on flush (no rebuild)."""
         self._layout.scenes[scene_name].set_surface_uniform(entity_id, name, value)
 
+    def set_group_style(
+        self,
+        entity_id: str,
+        group_key: str,
+        *,
+        color: str | None = None,
+        opacity: float | None = None,
+        emissive: str | None = None,
+        visible: bool | None = None,
+        scene_name: str = "",
+    ) -> None:
+        """Override one named group's style (granular push, no geometry re-send).
+
+        ``visible=False`` hides the group and removes it from picking.  The
+        override is stored on the scene node so a reconnect replays it.
+        """
+        self._layout.scenes[scene_name].set_group_style(
+            entity_id,
+            group_key,
+            color=color,
+            opacity=opacity,
+            emissive=emissive,
+            visible=visible,
+        )
+
+    def clear_group_style(
+        self, entity_id: str, group_key: str, *, scene_name: str = ""
+    ) -> None:
+        """Clear one group's style override."""
+        self._layout.scenes[scene_name].clear_group_style(entity_id, group_key)
+
+    def set_group_styles(
+        self,
+        entity_id: str,
+        styles: dict[str, dict[str, Any] | None],
+        *,
+        scene_name: str = "",
+    ) -> None:
+        """Apply a batch of group overrides (``None`` clears a group)."""
+        self._layout.scenes[scene_name].set_group_styles(entity_id, styles)
+
     def hide(self, entity_id: str, *, scene_name: str = "") -> None:
         """Hide an entity (shorthand for ``set_visible(entity_id, False)``)."""
         self.set_visible(entity_id, False, scene_name=scene_name)
@@ -1104,6 +1145,62 @@ class Visualizer(_JupyterDisplayMixin):
         scene = self._layout.scenes[scene_name]
         scene.config.camera = _normalize_camera_config(camera)
         self._push_scene_config(scene_name)
+
+    def fit_to_bounds(
+        self,
+        min_pt: Any,
+        max_pt: Any,
+        *,
+        margin: float = 1.1,
+        projection: Literal["perspective", "orthographic"] = "perspective",
+        fov: float = 50.0,
+        view: SceneView | None = None,
+        scene_name: str = "",
+    ) -> None:
+        """Frame the camera on an axis-aligned bounding box.
+
+        The target becomes the box centre and the distance contains the box with
+        *margin*.  With *view* the update targets that single pane through the
+        per-pane ``view_camera`` message (no layout re-push); otherwise the
+        scene camera is updated via ``scene_config``.
+        """
+        from .camera import fit_camera_to_bounds
+
+        cam = fit_camera_to_bounds(
+            min_pt, max_pt, margin=margin, projection=projection, fov=fov
+        )
+        if view is not None:
+            self.set_view_camera(view, cam)
+        else:
+            self.set_camera(cam, scene_name=scene_name)
+
+    def set_named_view(
+        self,
+        name: str,
+        *,
+        min_pt: Any = (-1.0, -1.0, -1.0),
+        max_pt: Any = (1.0, 1.0, 1.0),
+        margin: float = 1.1,
+        projection: Literal["perspective", "orthographic"] = "perspective",
+        fov: float = 50.0,
+        view: SceneView | None = None,
+        scene_name: str = "",
+    ) -> None:
+        """Point the camera from a standard direction (``front``/``top``/``right``/``iso``)."""
+        from .camera import named_view_camera
+
+        cam = named_view_camera(
+            name,
+            min_pt=min_pt,
+            max_pt=max_pt,
+            margin=margin,
+            projection=projection,
+            fov=fov,
+        )
+        if view is not None:
+            self.set_view_camera(view, cam)
+        else:
+            self.set_camera(cam, scene_name=scene_name)
 
     def set_cursor(
         self,
@@ -1504,6 +1601,7 @@ class Visualizer(_JupyterDisplayMixin):
             scene.image_frames()
             + scene.depth_image_frames()
             + scene.surface_texture_frames()
+            + scene.mesh_frames()
         )
         print(
             f"[depth-image] _image_frames_for scene={scene_name!r} "
@@ -2501,6 +2599,10 @@ class Visualizer(_JupyterDisplayMixin):
         if scene is None:
             return
         patches, removed = scene.flush()
+        # Binary mesh frames travel before the JSON that references them via
+        # `mesh_meta` so the client stores them first.
+        for _frame_id, frame in scene.take_pending_mesh_frames():
+            await self._server.push_bytes(frame)
         if patches or removed or fit_camera:
             from .serializer import serialize_object_update
 

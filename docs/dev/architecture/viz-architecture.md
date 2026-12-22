@@ -189,6 +189,94 @@ re-serialization.
    pin `instanceCount`); `renderers/fat-line-update.js::rewriteFatLinePositions`
    encapsulates this.
 
+### Mesh entity & sub-shape picking (extension recipe)
+
+A CAD solid is **one** entity with named, individually addressable sub-shapes
+rather than one entity per face.  The layer is general across three entity
+kinds, and the runnable reference is the demo folder
+`py/examples/viz/cad/` (`cad_mesh_box.py`, `cad_subshape_select.py`,
+`cad_binary_stream.py`, `cad_ortho_views.py`, `cad_export.py`).
+
+**Data model**
+
+- `Mesh` + `MeshGroup(key, start, count, visible=True)` live in
+  `geometry/entities/mesh.py` (`Mesh` is shape-only, like `Box`;
+  `_entity_decompose` returns `(Transform(), {})`).  Group ranges are
+  **contiguous triangle ranges** (`start`/`count` in triangles), which map
+  one-to-one onto three.js `BufferGeometry.addGroup(start*3, count*3, gi)`.
+- `Curve` and `PointSet` gain optional per-path / per-point `group_keys`
+  parallel to `paths` / `points` (emitted on the wire only when present, so
+  unkeyed entities serialize unchanged).
+- `MeshStyle` (`color`, `opacity`, `wireframe`, `double_sided`, `shading`,
+  `depth_bias`, `render_order`, `transparent_order`) is the `Mesh` default in
+  `_DEFAULT_STYLE_FOR_KIND`; `CurveStyle` gains `depth_bias`/`render_order`.
+
+**Group-scoped styling (`group_style_update`)**
+
+- `VizSceneObject.group_styles` is a per-entity `{group_key: {color?, opacity?,
+  emissive?, visible?}}` overlay.  `serialize()` replays it (reconnect/export);
+  `Scene.set_group_style` / `clear_group_style` / `set_group_styles` store it
+  and push one granular message — no geometry re-send:
+  `{"type": "group_style_update", "scene", "entity_id", "styles":
+  {group_key: {…} | null}}` (mirroring the `surface_update` /
+  `depth_image_update` seams).  Forwarders exist on `Visualizer`,
+  `VizSceneHandle` and `VizObjectRef`.
+- Frontend: `renderers/group-style.js::applyEntityGroupStyles` applies the
+  override to the Mesh's per-group material (or the keyed Curve/PointSet
+  child); `visible=False` sets the group's geometry count to 0 (hidden *and*
+  un-raycastable) and restores it on `visible=True`.  `mesh.js` applies
+  `ent.group_styles` on create and re-applies overrides after an in-place
+  update.
+- Style rendering contracts (`renderers/transparency.js`): `opacityFlags` is
+  the single opacity → `transparent`/`depthWrite` rule shared with
+  `applyOpacityUpdate` and the group overlay; `applyTransparencyStrategy`
+  applies `transparent_order` (`alpha_hash` → `alphaHash`,
+  `back_to_front` → no depth write, `render_order` → explicit order) and
+  `double_sided`; `applyDepthBiasAndOrder` applies `depth_bias`
+  (polygon offset) and `render_order` (edges over faces without z-fighting).
+
+**Picking**
+
+- Picking is the existing per-entity `hit_priority` mechanism: register the
+  face `Mesh`, a keyed edge `Curve` and a keyed vertex `PointSet` as three
+  entities with priorities 0 / 5 / 10 for vertex > edge > face.
+  `hit-resolution.js::resolveHitGroup` names the hit group
+  (`userData.groupKey` on keyed children, `faceIndex` → `userData.groupRanges`
+  on a Mesh); the click/dblclick payload carries `group_id`, `triangle_index`,
+  and a **world-space** `world_normal` (`null` for non-surface hits).
+- See `viz-controls-and-interactions.md` § "Pick radius, sub-shape groups and
+  select-through" for `pick_radius_px`, `HOVER`/`HoverEvent`, hidden/invisible
+  skip rules and `pick_through`.
+
+**Binary mesh transport**
+
+- `_mesh_wire.py` is the mesh twin of `_image_wire.py`: magic `TGM\0`, a
+  self-describing little-endian header, `float32` positions, `uint32`
+  indices, a `uint16`/`uint32` per-triangle group index and optional
+  `float32` normals.  Group **keys** stay in JSON.
+- Large meshes (`vertex_count >= 512` or `triangle_count >= 1024`) travel as
+  a binary frame pushed **before** the JSON that references them; the JSON
+  carries `mesh_meta: {frame_id, vertex_count, index_count, has_normals,
+  groups}` instead of the arrays (`Scene.mesh_frames()` re-sends on connect,
+  `full_state(binary_meshes=False)` keeps JSON arrays for exports).
+- Frontend `templates/mesh-frames.js` decodes and stores the frame;
+  `mesh-geometry.js::resolveMeshArrays` prefers the frame, falls back to the
+  JSON arrays, and a late-arriving frame hydrates a placeholder via
+  `registerMeshFrameConsumer`.
+
+**Camera and export**
+
+- `CameraConfig3d(projection="orthographic", height=…)` adds an orthographic
+  3D camera (the `view_mode.js` 3D branch keeps OrbitControls attached); the
+  default perspective `to_dict()` is unchanged.  `fit_camera_to_bounds` /
+  `named_view_camera` + `Visualizer.fit_to_bounds` / `set_named_view` frame a
+  bound box or a `front`/`top`/`right`/`iso` view through `scene_config` or
+  the per-pane `view_camera` message.
+- Export parity: the HTML snapshot embeds the `Mesh` arrays + `group_styles`
+  (renderer bundle via `_RENDERER_FILES`/`_SHARED_JS_FILES`); glTF exports a
+  styled `Mesh` as one primitive per visible group with a per-group material,
+  and keyed `Curve`/`PointSet` as line/point primitives.
+
 ### New control (`*View`)
 
 1. `Control` dataclass in `_controls.py` with `_value_type` + `_fields()`
@@ -293,6 +381,8 @@ The frontend has **one live-view registry** and reuses views by their stable
 | `_image_io.py` | dependency-free HDR readers — `read_hdr` (Radiance RGBE) and `read_exr` (EXR `NONE`/`RLE`/`ZIPS`/`ZIP`/`PIZ` → `float32`) + `register_loading_progress_handler` / per-call `on_progress`; PIZ decode dispatches to the compiled `binding_piz` extension (via `codegen._piz_cache`) with a numpy fallback |
 | `_image_view.py` | `ImageView` (plane + textures + shader/uniform state) + `ImageCanvas` (dedicated 2D scene) |
 | `_image_wire.py` | binary image-frame codec (server → client), v2 with a `codec` byte |
+| `_mesh_wire.py` | binary mesh-frame codec (`TGM` magic: float32 positions, uint32 indices, per-triangle group index, optional normals) + the `mesh_should_use_binary` threshold |
+| `templates/mesh-frames.js` | pending binary mesh-frame store + `decodeMeshFrame` (mesh twin of `image-frames.js`) |
 | `surface/` | `SurfaceShader`/`SurfaceTexture`/`SurfaceMaterial` + standard surface shaders |
 | `_image_pyramid.py` | `ImagePyramid` — on-demand tile pyramid (level/tile geometry + encode + LRU) |
 | `_camera_stream.py` | `CameraStream` — MJPEG publisher (JPEG encode + latest-frame fan-out) |
@@ -305,6 +395,9 @@ The frontend has **one live-view registry** and reuses views by their stable
 | `templates/renderers/surface-shader.js` | surface GLSL assembly (varyings + lighting preamble + `surfaceColor`) |
 | `templates/renderers/surface-material.js` | `ShaderMaterial` factory, texture binding, in-place uniform updates |
 | `templates/renderers/shader-error.js` | `formatShaderError` + `installShaderErrorHook` |
+| `templates/renderers/mesh.js` + `mesh-geometry.js` | `Mesh` renderer (per-group materials, `createMesh`/`updateMesh`, binary-frame hydration) + the three-free array/layout helpers |
+| `templates/renderers/group-style.js` | pure per-group style override state machine + `applyEntityGroupStyles` (Mesh material / keyed child) |
+| `templates/renderers/transparency.js` | shared opacity → transparent/depthWrite rule, `applyTransparencyStrategy`, `applyDepthBias` / `applyDepthBiasAndOrder` |
 
 ### Image canvas (extension recipe)
 

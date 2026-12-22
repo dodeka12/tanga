@@ -186,13 +186,19 @@ class _GltfBuilder:
         else:
             color = str(ent.get("color", "#ffffff"))
             opacity = float(ent.get("opacity", 1.0))
-            mat_idx = self._get_or_create_material(color, opacity)
             prims = self._make_primitives(ent)
             if not prims:
                 return
 
+            gltf_prims = []
+            for prim in prims:
+                # A Mesh group primitive carries its own override colour/opacity;
+                # everything else falls back to the entity's material.
+                prim_color = prim.color or color
+                prim_opacity = prim.opacity if prim.opacity is not None else opacity
+                mat_idx = self._get_or_create_material(prim_color, prim_opacity)
+                gltf_prims.append(self._prim_to_gltf(prim, mat_idx))
             mesh_idx = len(self._meshes)
-            gltf_prims = [self._prim_to_gltf(p, mat_idx) for p in prims]
             self._meshes.append({"primitives": gltf_prims})
             node["mesh"] = mesh_idx
 
@@ -338,11 +344,86 @@ class _GltfBuilder:
                 prim = _prims.lines_from_points(pts_typed)
                 return [prim] if prim is not None else []
             return []
+        elif kind == "Mesh":
+            return self._mesh_primitives(ent)
+        elif kind == "Curve":
+            return self._curve_primitives(ent)
+        elif kind == "PointSet":
+            return self._point_set_primitives(ent)
         elif kind == "Axis":
             return self._axis_primitives(ent)
         elif kind == "Grid":
             return self._grid_primitives(ent)
         return []
+
+    def _mesh_primitives(self, ent: Dict[str, Any]) -> List[_Primitive]:
+        """Export a Mesh as one primitive (unstyled) or one per visible group."""
+        positions = ent.get("positions") or []
+        indices = ent.get("indices") or []
+        if not positions or not indices:
+            return []
+        pos = np.asarray(positions, dtype=np.float32).reshape(-1, 3)
+        idx = np.asarray(indices, dtype=np.uint32).reshape(-1, 3)
+        normals_raw = ent.get("normals")
+        nrm = (
+            np.asarray(normals_raw, dtype=np.float32).reshape(-1, 3)
+            if normals_raw
+            else _prims.vertex_normals(pos, idx)
+        )
+        base_color = str(ent.get("color", "#ffffff"))
+        base_opacity = float(ent.get("opacity", 1.0))
+        groups = ent.get("groups") or []
+        styles = ent.get("group_styles") or {}
+        if not groups or not styles:
+            return [
+                _prims.mesh_triangles(
+                    pos, idx, nrm, color=base_color, opacity=base_opacity
+                )
+            ]
+        prims: List[_Primitive] = []
+        for group in groups:
+            key = group.get("key")
+            style = styles.get(key) or {}
+            if group.get("visible", True) is False or style.get("visible") is False:
+                continue
+            start = int(group.get("start", 0))
+            count = int(group.get("count", 0))
+            tri = idx[start : start + count]
+            if tri.size == 0:
+                continue
+            color = str(style.get("color") or base_color)
+            opacity = (
+                float(style["opacity"])
+                if style.get("opacity") is not None
+                else base_opacity
+            )
+            prims.append(
+                _prims.mesh_triangles(pos, tri, nrm, color=color, opacity=opacity)
+            )
+        return prims
+
+    @staticmethod
+    def _curve_primitives(ent: Dict[str, Any]) -> List[_Primitive]:
+        """Export a Curve as one LINES primitive per path."""
+        prims: List[_Primitive] = []
+        for path in ent.get("paths") or []:
+            pts = [(float(p[0]), float(p[1]), float(p[2])) for p in path]
+            prim = _prims.lines_from_points(pts)
+            if prim is not None:
+                prims.append(prim)
+        return prims
+
+    def _point_set_primitives(self, ent: Dict[str, Any]) -> List[_Primitive]:
+        """Export a PointSet as one small sphere primitive per point."""
+        size = self._style_val(ent, "size", 0.08)
+        prims: List[_Primitive] = []
+        for p in ent.get("points") or []:
+            prim = _prims.sphere(size, 8)
+            prim.positions = prim.positions + np.array(
+                [float(p[0]), float(p[1]), float(p[2])], dtype=np.float32
+            )
+            prims.append(prim)
+        return prims
 
     def _axis_primitives(self, ent: Dict[str, Any]) -> List[_Primitive]:
         """Render an Axis as a single world-anchored line segment (no text in glTF)."""

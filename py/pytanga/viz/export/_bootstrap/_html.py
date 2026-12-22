@@ -99,6 +99,10 @@ _RENDERER_FILES: list[Path] = [
     _RENDERERS_DIR / "plane_pair.js",
     _RENDERERS_DIR / "curve.js",
     _RENDERERS_DIR / "point_set.js",
+    _RENDERERS_DIR / "transparency.js",
+    _RENDERERS_DIR / "group-style.js",
+    _RENDERERS_DIR / "mesh-geometry.js",
+    _RENDERERS_DIR / "mesh.js",
     _RENDERERS_DIR / "sphere.js",
     _RENDERERS_DIR / "space.js",
     _RENDERERS_DIR / "operators" / "point_pair.js",
@@ -151,6 +155,7 @@ _SHARED_JS_FILES: list[Path] = [
     _TEMPLATES_DIR / "scene-builder.js",
     _TEMPLATES_DIR / "fit_camera.js",
     _TEMPLATES_DIR / "image-frames.js",
+    _TEMPLATES_DIR / "mesh-frames.js",
     _TEMPLATES_DIR / "frame-pump.js",
     # SDF tree emitters used by the per-object SDF proxy renderer (`sdf.js`).
     _TEMPLATES_DIR / "sdf" / "objects" / "transform.js",

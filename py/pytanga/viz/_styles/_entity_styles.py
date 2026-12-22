@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from ._base import VizStyle, WireframeDashPattern
 from ._overlay_styles import LabelStyle
@@ -152,11 +152,18 @@ class LineStyle(VizStyle):
 
 @dataclass
 class CurveStyle(VizStyle):
-    """Visual style for :class:`~pytanga.geometry.Curve` (a sampled space curve)."""
+    """Visual style for :class:`~pytanga.geometry.Curve` (a sampled space curve).
+
+    ``depth_bias`` is a polygon-offset factor keeping the curve in front of a
+    co-planar surface without z-fighting; ``render_order`` is an explicit
+    three.js draw order.  Both are omitted from the wire when ``None``.
+    """
 
     color: str | None = None
     opacity: float | None = None
     thickness: float | None = None
+    depth_bias: float | None = None
+    render_order: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         result: dict[str, Any] = {"style_type": "CurveStyle"}
@@ -166,6 +173,51 @@ class CurveStyle(VizStyle):
             result["opacity"] = self.opacity
         if self.thickness is not None:
             result["thickness"] = self.thickness
+        if self.depth_bias is not None:
+            result["depth_bias"] = self.depth_bias
+        if self.render_order is not None:
+            result["render_order"] = self.render_order
+        return result
+
+
+@dataclass
+class MeshStyle(VizStyle):
+    """Visual style for :class:`~pytanga.geometry.Mesh` (a triangle mesh).
+
+    ``shading`` selects ``"flat"`` (one normal per triangle, faceted look) or
+    ``"smooth"`` (interpolated vertex normals).  ``None`` keeps the renderer's
+    smooth default.
+    """
+
+    color: str | None = None
+    opacity: float | None = None
+    wireframe: bool | None = None
+    double_sided: bool | None = None
+    shading: str | None = None
+    depth_bias: float | None = None
+    render_order: int | None = None
+    transparent_order: Literal["back_to_front", "alpha_hash", "render_order"] | None = (
+        None
+    )
+
+    def to_dict(self) -> dict[str, Any]:
+        result: dict[str, Any] = {"style_type": "MeshStyle"}
+        if self.color is not None:
+            result["color"] = self.color
+        if self.opacity is not None:
+            result["opacity"] = self.opacity
+        if self.wireframe is not None:
+            result["wireframe"] = self.wireframe
+        if self.double_sided is not None:
+            result["double_sided"] = self.double_sided
+        if self.shading is not None:
+            result["shading"] = self.shading
+        if self.depth_bias is not None:
+            result["depth_bias"] = self.depth_bias
+        if self.render_order is not None:
+            result["render_order"] = self.render_order
+        if self.transparent_order is not None:
+            result["transparent_order"] = self.transparent_order
         return result
 
 

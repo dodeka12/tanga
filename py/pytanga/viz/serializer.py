@@ -26,6 +26,7 @@ from pytanga.geometry.entities import (
     Hyperbola,
     Line,
     LinePair,
+    Mesh,
     Parabola,
     ParallelLinePair,
     PartialDisk,
@@ -176,6 +177,8 @@ def _dispatch_entity(
         return _serialize_plane_conic_pair(
             entity, props, kind=kind, styles_map=styles_map
         )
+    if isinstance(entity, Mesh):
+        return _serialize_mesh(entity, props, kind=kind, styles_map=styles_map)
     if isinstance(entity, Curve):
         return _serialize_curve(entity, props, kind=kind, styles_map=styles_map)
     if isinstance(entity, Circle):
@@ -1000,6 +1003,23 @@ def _serialize_plane_conic_pair(
     return result
 
 
+def _serialize_mesh(
+    ent: Mesh,
+    props: Dict[str, Any],
+    *,
+    kind: str,
+    styles_map: StylesMap | None = None,
+) -> Dict[str, Any]:
+    """Serialize a :class:`Mesh` (shape-only: positions, triangles, groups)."""
+    result = _apply_defaults(props, kind, {}, styles_map=styles_map)
+    result["positions"] = [[x, y, z] for x, y, z in ent.positions]
+    result["indices"] = [[a, b, c] for a, b, c in ent.indices]
+    result["groups"] = [g.to_dict() for g in ent.groups]
+    if ent.normals is not None:
+        result["normals"] = [[x, y, z] for x, y, z in ent.normals]
+    return result
+
+
 def _serialize_curve(
     ent: Curve,
     props: Dict[str, Any],
@@ -1009,6 +1029,8 @@ def _serialize_curve(
 ) -> Dict[str, Any]:
     result = _apply_defaults(props, kind, {}, styles_map=styles_map)
     result["paths"] = [[[p.x, p.y, p.z] for p in path] for path in ent.paths]
+    if ent.group_keys is not None:
+        result["group_keys"] = list(ent.group_keys)
     return result
 
 
@@ -1330,6 +1352,8 @@ def _serialize_point_set(
     result = _apply_defaults(props, kind, {}, styles_map=styles_map)
     result["points"] = [[p.x, p.y, p.z] for p in ent.points]
     result["pointKind"] = ent.kind
+    if ent.group_keys is not None:
+        result["group_keys"] = list(ent.group_keys)
     return result
 
 

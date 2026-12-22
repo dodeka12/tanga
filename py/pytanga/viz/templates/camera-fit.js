@@ -226,6 +226,37 @@ function _containMinZoom(camera, v2d) {
 }
 
 /**
+ * Compute the frustum of an orthographic **3D** camera from its view height.
+ *
+ * The visible world span is `height` vertically; horizontally it scales with
+ * the viewport aspect so the projection stays undistorted.
+ *
+ * @param {number} height  visible world span (view-vertical); falls back to 10
+ * @param {number} aspect  width / height; non-finite/non-positive falls back to 1
+ * @returns {{left:number, right:number, top:number, bottom:number}}
+ */
+export function ortho3dFrustum(height, aspect) {
+    const h = Number(height) > 0 ? Number(height) : 10;
+    const a = Number.isFinite(Number(aspect)) && Number(aspect) > 0 ? Number(aspect) : 1;
+    return {
+        left: -h * a / 2,
+        right: h * a / 2,
+        top: h / 2,
+        bottom: -h / 2,
+    };
+}
+
+/**
+ * Return true when a camera config asks for an orthographic 3D camera.
+ *
+ * @param {object|null|undefined} config
+ * @returns {boolean}
+ */
+export function isOrthographic3dConfig(config) {
+    return !!config && config.type === '3d' && config.projection === 'orthographic';
+}
+
+/**
  * World-units-per-CSS-pixel at `worldPos` — the scale factor to apply to a
  * screen-space marker mesh so its geometry (built with `size` in world units
  * standing for the target CSS-pixel size) renders at that many CSS pixels.

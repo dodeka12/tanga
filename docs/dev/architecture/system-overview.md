@@ -75,6 +75,17 @@ Most important operations follow this pattern:
 5. Optional congruence mapping keeps integer coefficients in a modular domain.
 6. When an inverse is needed, the relevant sub-algebra is detected, mapped into a matrix problem, and solved numerically or modularly.
 
+### Python visualization toolkit
+
+The Python side (`py/pytanga/viz/`) is an independent three.js toolkit: a live
+WebSocket-driven viewer plus static HTML/glTF export, with the scene entity
+kinds (`Point`, `Line`, `Plane`, `Curve`, `PointSet`, … and the CAD `Mesh`
+with named `MeshGroup` triangle ranges), the interaction/pick layer and the
+camera configs.  Start at
+[viz-architecture.md](viz-architecture.md) and
+[viz-controls-and-interactions.md](viz-controls-and-interactions.md); the
+CAD sub-shape demos live in `py/examples/viz/cad/`.
+
 ## Practical Design Consequence
 
 The library can describe algebras whose full dense dimension is `2^n` up to `n = 32`, but it remains practical only because most runtime objects are sparse or subspace-restricted. The design assumes you work with structured multivectors, not fully dense `2^32` coefficient arrays.

@@ -360,7 +360,12 @@ class InteractionHost(OverlayHost):
     async def _dispatch_interaction_event(
         self, msg_type: str, data: dict[str, Any]
     ) -> None:
-        """Parse + dispatch an incoming interaction event."""
+        """Parse + dispatch an incoming interaction event.
+
+        Click, double-click, scroll and hover events take the same path: the
+        event is parsed and dispatched to the ``(object_id, event_type)``
+        handler (hover has no drag coalescing, so it fires immediately).
+        """
         if msg_type == "interaction:key":
             await self._dispatch_key(data)
             return

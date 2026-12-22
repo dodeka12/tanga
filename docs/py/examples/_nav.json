@@ -278,6 +278,28 @@
         ]
       },
       {
+        "CAD Mesh & Sub-Shape": [
+          {
+            "Overview": "py/examples/viz/cad/index.md"
+          },
+          {
+            "Cad Binary Stream": "py/examples/viz/cad/cad_binary_stream.md"
+          },
+          {
+            "Cad Export": "py/examples/viz/cad/cad_export.md"
+          },
+          {
+            "Cad Mesh Box": "py/examples/viz/cad/cad_mesh_box.md"
+          },
+          {
+            "Cad Ortho Views": "py/examples/viz/cad/cad_ortho_views.md"
+          },
+          {
+            "Cad Subshape Select": "py/examples/viz/cad/cad_subshape_select.md"
+          }
+        ]
+      },
+      {
         "Camera": [
           {
             "Overview": "py/examples/viz/camera/index.md"

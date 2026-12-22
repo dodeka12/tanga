@@ -40,6 +40,7 @@ import { handleThemeDefine } from './themes.js';
 import { updateLineResolutions } from './renderers/utils.js';
 import { handleResize } from './view_mode.js';
 import { decodeImageFrame, storeImageFrame } from './image-frames.js';
+import { decodeMeshFrame, storeMeshFrame } from './mesh-frames.js';
 
 // ── State ───────────────────────────────────────────────────
 let ws = null;
@@ -245,10 +246,15 @@ function connectWebSocket() {
     ws.onmessage = (event) => {
         if (event.data instanceof ArrayBuffer) {
             try {
-                storeImageFrame(decodeImageFrame(event.data));
+                const magic = String.fromCharCode(...new Uint8Array(event.data, 0, 4));
+                if (magic === 'TGM\x00') {
+                    storeMeshFrame(decodeMeshFrame(event.data));
+                } else {
+                    storeImageFrame(decodeImageFrame(event.data));
+                }
             } catch (e) {
-                console.error('Failed to decode image frame:', e);
-                sendLog('error', 'Failed to decode image frame', { source: 'viewer.js', data: { error: String(e) } });
+                console.error('Failed to decode binary frame:', e);
+                sendLog('error', 'Failed to decode binary frame', { source: 'viewer.js', data: { error: String(e) } });
             }
             return;
         }
@@ -752,7 +758,7 @@ async function handleMessage(msg) {
         return;
     }
 
-    if (msg.type === 'scene_config' || msg.type === 'scene_update' || msg.type === 'object_update' || msg.type === 'image_update' || msg.type === 'depth_image_update') {
+    if (msg.type === 'scene_config' || msg.type === 'scene_update' || msg.type === 'object_update' || msg.type === 'image_update' || msg.type === 'depth_image_update' || msg.type === 'group_style_update') {
         if (!_forMyScene(msg)) return;
     }
     if (msg.type === 'banner_define' || msg.type === 'banner_remove' || msg.type === 'banner_clear') {

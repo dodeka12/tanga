@@ -19,7 +19,18 @@
 
 import * as THREE from 'three';
 import { screenWorldScale } from '../camera-fit.js';
-import { matchTriggers, orderHitCandidates, resolveHitTarget } from './hit-resolution.js';
+import {
+    matchTriggers,
+    orderHitCandidates,
+    resolveHitTarget,
+    worldNormalForHit,
+    resolveHitGroup,
+    isHiddenGroupHit,
+    isObjectVisible,
+    hoverTransition,
+    collectHitList,
+    nextPickThroughIndex,
+} from './hit-resolution.js';
 
 // Double-click timeout (ms)
 const DBLCLICK_TIMEOUT = 300;
@@ -57,7 +68,13 @@ export class InteractionController {
 
         // Hover tracking and visual feedback
         this._hoveredObjectId = null;
+        this._hoveredGroupId = null;
+        this._hoveredKey = null;
+        this._hoveredHit = null;
         this._hoverState = new Map();  // objectId → { originalEmissive, originalScale }
+
+        // Pick-through stepping: objectId → last reported hit index.
+        this._pickThroughIndex = new Map();
 
         // Scene-level cursor override (mode switches); null = none.
         this._sceneCursor = null;
@@ -125,8 +142,12 @@ export class InteractionController {
             const obj = this.interactiveObjects.get(objectId);
             if (obj && obj.mesh) this._resetHover(obj.mesh);
             this._hoveredObjectId = null;
+            this._hoveredGroupId = null;
+            this._hoveredKey = null;
+            this._hoveredHit = null;
         }
         this.interactiveObjects.delete(objectId);
+        this._pickThroughIndex.delete(objectId);
         for (const key of this._throttles.keys()) {
             if (key.startsWith(objectId + ':')) {
                 const entry = this._throttles.get(key);
@@ -144,6 +165,10 @@ export class InteractionController {
             if (obj && obj.mesh) this._resetHover(obj.mesh);
             this._hoveredObjectId = null;
         }
+        this._hoveredGroupId = null;
+        this._hoveredKey = null;
+        this._hoveredHit = null;
+        this._pickThroughIndex.clear();
         this.interactiveObjects.clear();
         for (const entry of this._throttles.values()) {
             if (entry.pendingTimer) clearTimeout(entry.pendingTimer);
@@ -499,11 +524,11 @@ export class InteractionController {
         return { objectId: s.id, intersect: { point: hitPoint, face: null } };
     }
 
-    _resolveGestureHit(event, eventType, button, modifiers) {
+    _resolveGestureHit(event, eventType, button, modifiers, step = false) {
         if (this._readOnly) return null;
         const candidates = this._getInteractiveHits(event);
         const surface = this._getSurfaceHit(event);
-        return resolveHitTarget(
+        const hit = resolveHitTarget(
             candidates,
             surface,
             (id) => this._getObjectConfig(id),
@@ -511,6 +536,29 @@ export class InteractionController {
             button,
             modifiers,
         );
+        if (!hit || eventType !== 'click') return hit;
+        return this._resolvePickThrough(hit, candidates, modifiers, step);
+    }
+
+    // Apply select-through for a `pick_through` entity: keep a per-object hit
+    // index, step to the next hit behind the current one on a click whose
+    // modifiers include `pick_through_modifiers` (an empty list steps on every
+    // click), and report `hitIndex` / `hitCount` on the returned candidate.
+    _resolvePickThrough(hit, candidates, modifiers, step) {
+        const config = this._getObjectConfig(hit.objectId);
+        if (!config || !config.pick_through) return hit;
+        if (this._surface && this._surface.id === hit.objectId) return hit;
+        const list = collectHitList(
+            candidates.filter((c) => c.objectId === hit.objectId),
+        );
+        if (list.length === 0) return hit;
+        const required = config.pick_through_modifiers || [];
+        const wantsStep = step && required.every((m) => modifiers.has(m));
+        const index = wantsStep
+            ? nextPickThroughIndex(this._pickThroughIndex.get(hit.objectId), list.length)
+            : 0;
+        if (wantsStep) this._pickThroughIndex.set(hit.objectId, index);
+        return { ...list[index], hitIndex: index, hitCount: list.length };
     }
 
     // ── Raycasting ───────────────────────────────────────────────
@@ -521,17 +569,16 @@ export class InteractionController {
     }
 
     _getInteractiveHits(event) {
-        const meshes = [];
-        for (const [, obj] of this.interactiveObjects) meshes.push(obj.mesh);
-        if (meshes.length === 0) return [];
+        const entries = [...this.interactiveObjects.entries()];
+        if (entries.length === 0) return [];
 
         // Raycast background planes last.  An image plane sits at the same
         // z = 0 as the shape bodies drawn over it, so an equal-distance raycast
         // tie would otherwise resolve to the image (first registered) and
         // shadow the shapes.  Sorting it last lets the overlay entities win.
-        meshes.sort((a, b) => {
-            const aIsImage = !!(a && a.userData && a.userData.kind === 'image');
-            const bIsImage = !!(b && b.userData && b.userData.kind === 'image');
+        entries.sort((a, b) => {
+            const aIsImage = !!(a[1].mesh && a[1].mesh.userData && a[1].mesh.userData.kind === 'image');
+            const bIsImage = !!(b[1].mesh && b[1].mesh.userData && b[1].mesh.userData.kind === 'image');
             return (aIsImage ? 1 : 0) - (bIsImage ? 1 : 0);
         });
 
@@ -540,22 +587,66 @@ export class InteractionController {
         this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
         this.raycaster.setFromCamera(this.mouse, this.camera);
-        const intersects = this.raycaster.intersectObjects(meshes, true);
+        const viewportHeight = this.rendererDomElement.clientHeight;
 
-        const seen = new Set();
         const hits = [];
-        for (const intersect of intersects) {
-            const objectId = this._objectIdForMesh(intersect.object);
-            if (objectId && !seen.has(objectId)) {
-                seen.add(objectId);
+        for (const [objectId, obj] of entries) {
+            const mesh = obj && obj.mesh;
+            if (!mesh || mesh.visible === false) continue;
+            if (this._entityIsTransparent(mesh)) continue;
+            this._setPickThreshold(obj.config, mesh, viewportHeight);
+            const intersects = this.raycaster.intersectObject(mesh, true);
+            for (const intersect of intersects) {
+                // Hidden groups (geometry group count 0) and invisible objects
+                // produce no candidate at all.
+                if (isHiddenGroupHit(mesh, intersect)) continue;
+                if (!isObjectVisible(intersect.object)) continue;
+                const { groupId, triangleIndex } = resolveHitGroup(mesh, intersect);
                 hits.push({
                     objectId,
                     intersect,
                     screenSpace: !!this._screenSpaceLeaf(intersect.object),
+                    groupId,
+                    triangleIndex,
                 });
             }
         }
+        this.raycaster.params.Line.threshold = 0;
+        this.raycaster.params.Points.threshold = 0;
+        if (this.raycaster.params.Line2) this.raycaster.params.Line2.threshold = 0;
         return orderHitCandidates(hits, (id) => this._getObjectConfig(id));
+    }
+
+    // True when the entity is fully transparent (opacity 0) — not pickable.
+    _entityIsTransparent(mesh) {
+        const data = (mesh.userData && mesh.userData.data) || {};
+        const style = data.style || {};
+        const opacity = style.opacity !== undefined ? style.opacity : data.opacity;
+        return opacity === 0;
+    }
+
+    // Widen the raycaster threshold to the entity's screen-space pick radius
+    // (in world units at the entity's position).  `pick_radius_px` is applied
+    // per entity; the default (absent/0) keeps the raycast threshold at 0.
+    _setPickThreshold(config, mesh, viewportHeight) {
+        this.raycaster.params.Line.threshold = 0;
+        this.raycaster.params.Points.threshold = 0;
+        if (!this.raycaster.params.Line2) this.raycaster.params.Line2 = { threshold: 0 };
+        this.raycaster.params.Line2.threshold = 0;
+        const radiusPx = Number(config && config.pick_radius_px);
+        if (!(radiusPx > 0)) return;
+        const worldPos = new THREE.Vector3();
+        if (mesh.getWorldPosition) mesh.getWorldPosition(worldPos);
+        const forward = new THREE.Vector3();
+        this.camera.matrixWorld.extractBasis(new THREE.Vector3(), new THREE.Vector3(), forward);
+        const viewDir = forward.negate().normalize();
+        const scale = screenWorldScale(this.camera, Math.max(1, viewportHeight), worldPos, viewDir);
+        const threshold = radiusPx * scale;
+        // Fat lines (Line2) read their own threshold parameter; points and
+        // plain lines use the shared ones.
+        this.raycaster.params.Line.threshold = threshold;
+        this.raycaster.params.Points.threshold = threshold;
+        this.raycaster.params.Line2.threshold = threshold;
     }
 
     _objectIdForMesh(mesh) {
@@ -779,6 +870,9 @@ export class InteractionController {
 
         const hit = this._readOnly ? null : this._getInteractiveHit(event);
         const newHoveredId = hit ? hit.objectId : null;
+        const newHoveredGroup = hit ? (hit.groupId ?? null) : null;
+        const prevHoveredId = this._hoveredObjectId;
+        const prevHoveredGroup = this._hoveredGroupId;
 
         if (newHoveredId !== this._hoveredObjectId) {
             // Reset previous hover
@@ -795,6 +889,58 @@ export class InteractionController {
             }
             this._hoveredObjectId = newHoveredId;
         }
+
+        // Python hover events: enter/leave on a (object, group) change.
+        const transition = hoverTransition(
+            { objectId: prevHoveredId, groupId: prevHoveredGroup },
+            { objectId: newHoveredId, groupId: newHoveredGroup },
+        );
+        if (transition.key !== this._hoveredKey) {
+            if (transition.leave) {
+                this._sendHoverEvent(transition.leave.objectId, transition.leave.groupId, false, event);
+            }
+            if (transition.enter) {
+                this._sendHoverEvent(transition.enter.objectId, transition.enter.groupId, true, event, hit);
+            }
+            this._hoveredKey = transition.key;
+            this._hoveredGroupId = newHoveredGroup;
+            this._hoveredHit = hit || null;
+        }
+    }
+
+    // Send a throttled ``interaction:hover`` message (enter or leave).
+    _sendHoverEvent(objectId, groupId, enter, event, hit) {
+        if (!objectId || !this.ws) return;
+        const config = this._getObjectConfig(objectId);
+        if (!config) return;
+        const source = (enter && hit) ? hit : this._hoveredHit;
+        const payload = () => {
+            const intersect = source && source.intersect ? source.intersect : null;
+            const wp = intersect && intersect.point ? intersect.point : { x: 0, y: 0, z: 0 };
+            const normal = intersect ? worldNormalForHit(intersect) : null;
+            return {
+                type: 'interaction:hover',
+                event_type: 'hover',
+                object_id: objectId,
+                group_id: groupId ?? null,
+                enter: !!enter,
+                screen_position: this._localPosition(event.clientX, event.clientY),
+                world_position: [wp.x, wp.y, wp.z],
+                world_normal: normal ? [normal.x, normal.y, normal.z] : null,
+                ray_origin: [
+                    this.raycaster.ray.origin.x,
+                    this.raycaster.ray.origin.y,
+                    this.raycaster.ray.origin.z,
+                ],
+                ray_direction: [
+                    this.raycaster.ray.direction.x,
+                    this.raycaster.ray.direction.y,
+                    this.raycaster.ray.direction.z,
+                ],
+                ...this._getCameraPayload(intersect ? intersect.point : null),
+            };
+        };
+        this._throttledSend(objectId, 'hover', payload);
     }
 
     // ── Pointer up / click / dblclick / wheel / capture ───────────
@@ -844,7 +990,7 @@ export class InteractionController {
 
         const button = this._mouseButtonFromEvent(event);
         const modifiers = this._getActiveModifiers(event);
-        const hit = this._resolveGestureHit(event, 'click', button, modifiers);
+        const hit = this._resolveGestureHit(event, 'click', button, modifiers, true);
         const objectId = hit ? hit.objectId : null;
         if (objectId) {
             const state = this._clickState.get(objectId);
@@ -858,8 +1004,7 @@ export class InteractionController {
                     const triggers = this._findMatchingTriggers(objectId, 'click', button, modifiers);
                     if (triggers.length > 0 && hit) {
                         const wp = hit.intersect.point;
-                        const normal = hit.intersect.face
-                            ? hit.intersect.face.normal : new THREE.Vector3(0, 0, 1);
+                        const normal = worldNormalForHit(hit.intersect);
                         const payload = {
                             type: 'interaction:click',
                             event_type: 'click',
@@ -868,7 +1013,12 @@ export class InteractionController {
                             modifiers: Array.from(modifiers),
                             screen_position: this._localPosition(event.clientX, event.clientY),
                             world_position: [wp.x, wp.y, wp.z],
-                            world_normal: [normal.x, normal.y, normal.z],
+                            world_normal: normal ? [normal.x, normal.y, normal.z] : null,
+                            group_id: hit.groupId ?? null,
+                            triangle_index: hit.triangleIndex ?? null,
+                            ...(hit.hitIndex !== undefined
+                                ? { hit_index: hit.hitIndex, hit_count: hit.hitCount }
+                                : {}),
                             ray_origin: [
                                 this.raycaster.ray.origin.x,
                                 this.raycaster.ray.origin.y,
@@ -900,8 +1050,7 @@ export class InteractionController {
         const triggers = this._findMatchingTriggers(hit.objectId, 'dblclick', button, modifiers);
         if (triggers.length > 0) {
             const wp = hit.intersect.point;
-            const normal = hit.intersect.face
-                ? hit.intersect.face.normal : new THREE.Vector3(0, 0, 1);
+            const normal = worldNormalForHit(hit.intersect);
             const payload = {
                 type: 'interaction:dblclick',
                 event_type: 'dblclick',
@@ -910,7 +1059,9 @@ export class InteractionController {
                 modifiers: Array.from(modifiers),
                 screen_position: this._localPosition(event.clientX, event.clientY),
                 world_position: [wp.x, wp.y, wp.z],
-                world_normal: [normal.x, normal.y, normal.z],
+                world_normal: normal ? [normal.x, normal.y, normal.z] : null,
+                group_id: hit.groupId ?? null,
+                triangle_index: hit.triangleIndex ?? null,
                 ray_origin: [
                     this.raycaster.ray.origin.x,
                     this.raycaster.ray.origin.y,

@@ -9,6 +9,7 @@ import { View } from './view.js';
 import { BannerView } from './banner-view.js';
 import { setupControls } from '../controls.js';
 import { createEntityMesh, removeEntityMesh, updateEntityMesh } from '../renderers/factory.js';
+import { applyEntityGroupStyles } from '../renderers/group-style.js';
 import { applyImageUniforms, updateImageLod } from '../renderers/image.js';
 import { applyDepthImageLighting, applyDepthImageUniforms } from '../renderers/depth-image.js';
 import { applySdfProxyLighting } from '../renderers/sdf.js';
@@ -1346,6 +1347,9 @@ export class ThreeJsView extends View {
         } else if (msg.type === 'depth_image_update') {
             const entry = this.sceneObjects.get(msg.id);
             if (entry && entry.mesh) applyDepthImageUniforms(entry.mesh, msg.uniforms);
+        } else if (msg.type === 'group_style_update') {
+            const entry = this.sceneObjects.get(msg.entity_id);
+            if (entry && entry.mesh) applyEntityGroupStyles(entry.mesh, msg.styles || {});
         }
     }
 

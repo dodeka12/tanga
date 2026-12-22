@@ -8,6 +8,7 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { styleNeedsRebuild } from './style-diff.js';
+import { opacityFlags } from './transparency.js';
 import { sendLog } from '../events.js';
 
 /**
@@ -340,9 +341,10 @@ export function applyOpacityUpdate(mesh, ent) {
                 const target = opacity;
                 if (target !== undefined) {
                     const alphaTex = !!(material.userData && material.userData._alphaTexture);
+                    const flags = opacityFlags(target, { alphaTexture: alphaTex });
                     material.uniforms.uOpacity.value = target;
-                    material.transparent = target < 1.0 || alphaTex;
-                    material.depthWrite = target >= 0.99 && !alphaTex;
+                    material.transparent = flags.transparent;
+                    material.depthWrite = flags.depthWrite;
                     material.needsUpdate = true;
                 }
                 return;
@@ -355,9 +357,10 @@ export function applyOpacityUpdate(mesh, ent) {
                 const target = isFill ? fillOpacity : opacity;
                 if (target !== undefined) {
                     const alphaTex = !!(material.userData && material.userData._alphaTexture);
+                    const flags = opacityFlags(target, { alphaTexture: alphaTex });
                     material.opacity = target;
-                    material.transparent = target < 1.0 || alphaTex;
-                    material.depthWrite = target >= 0.99 && !alphaTex;
+                    material.transparent = flags.transparent;
+                    material.depthWrite = flags.depthWrite;
                     material.needsUpdate = true;
                 }
             }
