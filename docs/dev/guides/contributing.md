@@ -82,6 +82,24 @@ uv run mkdocs serve
 New features should include documentation updates where appropriate.
 See the existing docs under `docs/` for structure and style conventions.
 
+## AI-Assisted Development
+
+The canonical agent rule set is `AGENTS.md` at the repository root — project layout, tooling
+defaults (`uv run ...` only), the validation gate, the reporting shape, the documentation map,
+planning, and the critical rules. It is harness-agnostic: Cline, GitHub Copilot, and any other
+agent link to it.
+
+- **Skills** — canonical in `ai/skills/<name>/SKILL.md`; thin wrappers for Cline
+  (`.cline/skills/`) and GitHub Copilot (`.github/skills/`, `.github/copilot-instructions.md`)
+  keep the frontmatter and link to the canonical file.
+- **Procedures** — the authoritative docs behind the skills live in `dev/workflows/`:
+  `create-plan.md`, `implement-plan.md`, `changelog.md`, `pull-request.md`, `example-docs.md`.
+- **Plans** — tracked in `dev/todos/` as a short single file, a multi-phase folder, or an
+  iterative folder; multi-phase plans carry a cumulative `handoff.md`. See `dev/todos/README.md`.
+
+To add or change a skill, follow `ai/skills/create-skills/SKILL.md` and update the skills table in
+`AGENTS.md`.
+
 ## IDE Configuration
 
 Install a Ruff extension for your editor (VS Code, PyCharm, etc.) to
