@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Since 2.28.1] — 2026-12-22
+- CAD `Mesh` entity with named face groups, group-scoped styling and group-aware picking (hover, pick radius, select-through) · binary mesh transport · orthographic 3D camera with named views and fit-to-bounds · HTML/glTF export parity for groups and keyed sub-shapes · `py/examples/viz/cad/` demos
+→ [Details](2026/12/22_d2959f181.md)
+
+## [Since 2.28.1] — 2026-12-22
 - Canonical agent setup: `AGENTS.md` + `ai/skills/` with thin Cline and GitHub Copilot adapters · three plan forms in `dev/todos/` with a cumulative `handoff.md`
 → [Details](2026/12/22_ef085bb9d.md)
 
